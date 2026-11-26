@@ -1,0 +1,74 @@
+import QtQuick
+
+// Minimal multi-series line chart. series: [{ values: [..], color: "#..." }]
+Canvas {
+    id: chart
+    property var series: []
+    property real referenceValue: NaN
+    property color gridColor: Theme.border
+
+    implicitHeight: 140
+    onSeriesChanged: requestPaint()
+    onWidthChanged: requestPaint()
+    onHeightChanged: requestPaint()
+
+    onPaint: {
+        const ctx = getContext("2d")
+        ctx.reset()
+        const pad = 8
+        let lo = Infinity, hi = -Infinity, longest = 0
+        for (const s of series) {
+            for (const v of s.values) {
+                lo = Math.min(lo, v)
+                hi = Math.max(hi, v)
+            }
+            longest = Math.max(longest, s.values.length)
+        }
+        if (!isNaN(referenceValue)) {
+            lo = Math.min(lo, referenceValue)
+            hi = Math.max(hi, referenceValue)
+        }
+        if (longest === 0 || !isFinite(lo))
+            return
+        if (hi === lo) {
+            hi += 1
+            lo -= 1
+        }
+        const w = width - pad * 2, h = height - pad * 2
+        const x = i => pad + (longest === 1 ? w / 2 : i * w / (longest - 1))
+        const y = v => pad + h - (v - lo) / (hi - lo) * h
+
+        ctx.strokeStyle = gridColor
+        ctx.lineWidth = 1
+        for (let g = 0; g <= 2; ++g) {
+            const gy = pad + g * h / 2
+            ctx.beginPath()
+            ctx.moveTo(pad, gy)
+            ctx.lineTo(pad + w, gy)
+            ctx.stroke()
+        }
+        if (!isNaN(referenceValue)) {
+            ctx.setLineDash([4, 4])
+            ctx.strokeStyle = Theme.textMuted
+            ctx.beginPath()
+            ctx.moveTo(pad, y(referenceValue))
+            ctx.lineTo(pad + w, y(referenceValue))
+            ctx.stroke()
+            ctx.setLineDash([])
+        }
+        for (const s of series) {
+            ctx.strokeStyle = s.color
+            ctx.fillStyle = s.color
+            ctx.lineWidth = 2.5
+            ctx.beginPath()
+            s.values.forEach((v, i) => i === 0 ? ctx.moveTo(x(i), y(v)) : ctx.lineTo(x(i), y(v)))
+            ctx.stroke()
+            if (s.values.length > 0) {
+                const last = s.values.length - 1
+                ctx.beginPath()
+                ctx.arc(x(last), y(s.values[last]), 3.5, 0, Math.PI * 2)
+                ctx.fill()
+            }
+        }
+    }
+}

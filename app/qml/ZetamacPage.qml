@@ -1,0 +1,292 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QuantPrep
+
+Page {
+    id: page
+    title: "Zetamac Arithmetic"
+    background: Rectangle { color: Theme.background }
+
+    property bool newBest: false
+    readonly property var durations: [30, 60, 120, 180, 300, 600]
+
+    function handleBack() {
+        if (game.running) {
+            game.reset()
+            return true
+        }
+        return false
+    }
+
+    function begin() {
+        game.start()
+        page.forceActiveFocus()
+    }
+
+    ZetamacGame {
+        id: game
+        onGameOver: page.newBest = StatsStore.record("zetamac", score,
+                                                     { duration: durationSeconds, standard: usingDefaults })
+        onSolved: flash.restart()
+    }
+
+    focus: true
+    Keys.onPressed: (event) => {
+        if (!game.running)
+            return
+        if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9) {
+            game.pressKey(String(event.key - Qt.Key_0))
+            event.accepted = true
+        } else if (event.key === Qt.Key_Backspace) {
+            game.pressKey("back")
+            event.accepted = true
+        } else if (event.key === Qt.Key_Escape) {
+            game.stop()
+            event.accepted = true
+        }
+    }
+
+    StackLayout {
+        anchors.fill: parent
+        currentIndex: game.running ? 1 : game.finished ? 2 : 0
+
+        // ---- Set-up ----
+        Flickable {
+            contentHeight: setup.implicitHeight + 32
+            clip: true
+
+            ColumnLayout {
+                id: setup
+                x: Theme.gutter
+                width: parent.width - Theme.gutter * 2
+                spacing: 12
+
+                Label {
+                    Layout.fillWidth: true
+                    text: "Answer as many problems as you can before time runs out. "
+                          + "There is no enter key: the next problem appears as soon as you type the right answer."
+                    color: Theme.textMuted
+                    wrapMode: Text.WordWrap
+                }
+
+                SectionCard {
+                    title: "Operations"
+
+                    Switch {
+                        text: "Addition"
+                        checked: game.addition
+                        onToggled: game.addition = checked
+                    }
+                    RangeRow {
+                        visible: game.addition || game.subtraction
+                        symbol: "+"
+                        leftMin: game.addLeftMin
+                        leftMax: game.addLeftMax
+                        rightMin: game.addRightMin
+                        rightMax: game.addRightMax
+                        onEdited: (a, b, c, d) => {
+                            game.addLeftMin = a; game.addLeftMax = b
+                            game.addRightMin = c; game.addRightMax = d
+                        }
+                    }
+                    Switch {
+                        text: "Subtraction  —  addition in reverse"
+                        checked: game.subtraction
+                        onToggled: game.subtraction = checked
+                    }
+                    Switch {
+                        text: "Multiplication"
+                        checked: game.multiplication
+                        onToggled: game.multiplication = checked
+                    }
+                    RangeRow {
+                        visible: game.multiplication || game.division
+                        symbol: "×"
+                        leftMin: game.mulLeftMin
+                        leftMax: game.mulLeftMax
+                        rightMin: game.mulRightMin
+                        rightMax: game.mulRightMax
+                        onEdited: (a, b, c, d) => {
+                            game.mulLeftMin = a; game.mulLeftMax = b
+                            game.mulRightMin = c; game.mulRightMax = d
+                        }
+                    }
+                    Switch {
+                        text: "Division  —  multiplication in reverse"
+                        checked: game.division
+                        onToggled: game.division = checked
+                    }
+                }
+
+                SectionCard {
+                    title: "Duration"
+                    ComboBox {
+                        Layout.fillWidth: true
+                        model: page.durations.map(s => s < 60 ? s + " seconds" : (s / 60) + (s === 60 ? " minute" : " minutes"))
+                        currentIndex: Math.max(0, page.durations.indexOf(game.durationSeconds))
+                        onActivated: (index) => game.durationSeconds = page.durations[index]
+                    }
+                }
+
+                AccentButton {
+                    text: "Start"
+                    onClicked: page.begin()
+                }
+                AccentButton {
+                    visible: !game.usingDefaults
+                    outlined: true
+                    text: "Restore standard settings"
+                    onClicked: game.restoreDefaults()
+                }
+                Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    color: Theme.textMuted
+                    text: {
+                        StatsStore.revision
+                        return StatsStore.hasScores("zetamac")
+                               ? "Personal best " + StatsStore.best("zetamac") + "  ·  "
+                                 + StatsStore.plays("zetamac") + " games played"
+                               : "Standard settings match the original game: 120 s, (2–100) + (2–100), (2–12) × (2–100)."
+                    }
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+
+        // ---- Playing ----
+        ColumnLayout {
+            spacing: 14
+
+            TimerBar {
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.gutter
+                Layout.rightMargin: Theme.gutter
+                Layout.topMargin: 4
+                timeLeft: game.timeLeft
+                total: game.durationSeconds
+            }
+
+            RowLayout {
+                Layout.leftMargin: Theme.gutter
+                Layout.rightMargin: Theme.gutter
+                Label { text: "Score"; color: Theme.textMuted }
+                Label { text: game.score; font.pixelSize: 22; font.bold: true; color: Theme.accent }
+                Item { Layout.fillWidth: true }
+                Button {
+                    flat: true
+                    text: "End"
+                    onClicked: game.stop()
+                }
+            }
+
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                Label {
+                    id: problemLabel
+                    anchors.centerIn: parent
+                    width: parent.width - 32
+                    horizontalAlignment: Text.AlignHCenter
+                    text: game.problem
+                    font.pixelSize: 46
+                    font.bold: true
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 24
+                    color: Theme.text
+
+                    SequentialAnimation {
+                        id: flash
+                        ColorAnimation { target: problemLabel; property: "color"; to: Theme.accent; duration: 60 }
+                        ColorAnimation { target: problemLabel; property: "color"; to: Theme.text; duration: 220 }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.gutter
+                Layout.rightMargin: Theme.gutter
+                implicitHeight: 64
+                radius: 12
+                color: Theme.surface
+                border.color: Theme.accent
+                border.width: 2
+                Label {
+                    anchors.centerIn: parent
+                    text: game.input === "" ? "Answer" : game.input
+                    color: game.input === "" ? Theme.textMuted : Theme.text
+                    font.pixelSize: 30
+                    font.bold: game.input !== ""
+                }
+            }
+
+            NumericKeypad {
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.gutter
+                Layout.rightMargin: Theme.gutter
+                Layout.bottomMargin: Theme.gutter
+                Layout.preferredHeight: 264
+                onKeyTapped: (key) => game.pressKey(key)
+            }
+        }
+
+        // ---- Results ----
+        Flickable {
+            contentHeight: results.implicitHeight + 32
+            clip: true
+
+            ColumnLayout {
+                id: results
+                x: Theme.gutter
+                width: parent.width - Theme.gutter * 2
+                spacing: 12
+
+                ResultHeader {
+                    Layout.topMargin: 8
+                    label: "Score"
+                    value: game.score
+                    highlight: page.newBest
+                    caption: page.newBest ? "New personal best!"
+                                          : (game.usingDefaults ? "Standard settings" : "Custom settings")
+                }
+
+                RowLayout {
+                    spacing: 10
+                    StatTile {
+                        label: "Per minute"
+                        value: (game.score / Math.max(1, game.elapsedSeconds) * 60).toFixed(1)
+                    }
+                    StatTile {
+                        label: "Sec / problem"
+                        value: game.score > 0 ? (game.elapsedSeconds / game.score).toFixed(2) : "—"
+                    }
+                    StatTile {
+                        label: "Best"
+                        value: { StatsStore.revision; return StatsStore.best("zetamac").toFixed(0) }
+                    }
+                }
+
+                SectionCard {
+                    title: "Recent scores"
+                    LineChart {
+                        Layout.fillWidth: true
+                        series: { StatsStore.revision; return [{ values: StatsStore.recentScores("zetamac", 30), color: Theme.accent }] }
+                    }
+                }
+
+                AccentButton {
+                    text: "Play again"
+                    onClicked: page.begin()
+                }
+                AccentButton {
+                    outlined: true
+                    text: "Settings"
+                    onClicked: game.reset()
+                }
+            }
+        }
+    }
+}

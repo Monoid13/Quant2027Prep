@@ -1,0 +1,93 @@
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
+
+qt_standard_project_setup()
+
+qt_add_executable(QuantPrep src/main.cpp)
+
+set(QUANTPREP_QML_FILES
+    qml/Main.qml
+    qml/Theme.qml
+    qml/HomePage.qml
+    qml/ZetamacPage.qml
+    qml/EightyInEightPage.qml
+    qml/SequencesPage.qml
+    qml/MarketMakingPage.qml
+    qml/KellyPage.qml
+    qml/QuestionBankPage.qml
+    qml/QuestionDetailPage.qml
+    qml/QuestionEditPage.qml
+    qml/ImportPage.qml
+    qml/StatsPage.qml
+    qml/GameCard.qml
+    qml/NumericKeypad.qml
+    qml/KeypadButton.qml
+    qml/TimerBar.qml
+    qml/StatTile.qml
+    qml/SectionCard.qml
+    qml/RangeRow.qml
+    qml/PlayingCard.qml
+    qml/LineChart.qml
+    qml/AccentButton.qml
+    qml/ResultHeader.qml
+)
+
+# Serve every QML file from the module root so the module and the files'
+# own directory are the same import scope.
+foreach(qml_file IN LISTS QUANTPREP_QML_FILES)
+    get_filename_component(qml_name ${qml_file} NAME)
+    set_source_files_properties(${qml_file} PROPERTIES QT_RESOURCE_ALIAS ${qml_name})
+endforeach()
+set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
+qt_add_qml_module(QuantPrep
+    URI QuantPrep
+    VERSION 1.0
+    RESOURCE_PREFIX /qt/qml
+    # Keep the module directory from clashing with the executable of the same name.
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml/QuantPrep
+    QML_FILES ${QUANTPREP_QML_FILES}
+    RESOURCES data/questions.json
+    SOURCES
+        src/timedgame.h src/timedgame.cpp
+        src/zetamacgame.h src/zetamacgame.cpp
+        src/eightyineightgame.h src/eightyineightgame.cpp
+        src/sequencegame.h src/sequencegame.cpp
+        src/marketmakinggame.h src/marketmakinggame.cpp
+        src/kellygame.h src/kellygame.cpp
+        src/statsstore.h src/statsstore.cpp
+        src/questionbank.h src/questionbank.cpp
+)
+
+target_include_directories(QuantPrep PRIVATE src)
+target_compile_definitions(QuantPrep PRIVATE QUANTPREP_VERSION="${PROJECT_VERSION}")
+target_link_libraries(QuantPrep PRIVATE
+    quantcore
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Qml
+    Qt6::Quick
+    Qt6::QuickControls2
+)
+
+set_target_properties(QuantPrep PROPERTIES
+    OUTPUT_NAME QuantPrep
+    MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_GUI_IDENTIFIER io.github.quantprep
+    MACOSX_BUNDLE_BUNDLE_NAME QuantPrep
+    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
+    WIN32_EXECUTABLE TRUE
+    QT_ANDROID_PACKAGE_NAME io.github.quantprep
+    QT_ANDROID_VERSION_NAME ${PROJECT_VERSION}
+    QT_ANDROID_VERSION_CODE 1
+)
+
+if(MSVC)
+    target_compile_options(QuantPrep PRIVATE /utf-8)
+endif()
+
+include(GNUInstallDirs)
+install(TARGETS QuantPrep
+    BUNDLE DESTINATION .
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)

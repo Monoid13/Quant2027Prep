@@ -1,0 +1,3 @@
+add_executable(quantcore_tests core_tests.cpp)
+target_link_libraries(quantcore_tests PRIVATE quantcore)
+add_test(NAME quantcore_tests COMMAND quantcore_tests)

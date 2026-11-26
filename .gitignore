@@ -1,0 +1,10 @@
+build/
+build-*/
+cmake-build-*/
+*.user
+*.autosave
+CMakeLists.txt.user*
+.qtcreator/
+.DS_Store
+.vscode/
+.idea/
