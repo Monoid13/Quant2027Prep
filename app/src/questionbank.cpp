@@ -1,6 +1,7 @@
 #include "questionbank.h"
 
-#include "quantcore/rational.hpp"
+#include "quantcore/answer_check.hpp"
+#include "quantcore/highlights.hpp"
 
 #include <QClipboard>
 #include <QCryptographicHash>
@@ -15,14 +16,53 @@
 #include <QSet>
 #include <QStandardPaths>
 
+#include <algorithm>
+#include <vector>
+
 namespace {
 const QString kBundledPath = QStringLiteral(":/qt/qml/QuantPrep/data/questions.json");
+const QString kQuestionField = QStringLiteral("question");
+const QString kSolutionField = QStringLiteral("solution");
 
 QString field(const QJsonObject& o, const char* key)
 {
     return o.value(QLatin1String(key)).toString().trimmed();
 }
+
+QStringList splitAccept(const QString& text)
+{
+    QStringList out;
+    for (const QString& part : text.split(';', Qt::SkipEmptyParts))
+        if (!part.trimmed().isEmpty())
+            out << part.trimmed();
+    return out;
+}
+
+std::vector<qp::HighlightSpan> toSpans(const QVector<StoredHighlight>& stored)
+{
+    std::vector<qp::HighlightSpan> spans;
+    spans.reserve(static_cast<std::size_t>(stored.size()));
+    for (const StoredHighlight& h : stored)
+        spans.push_back({h.start, h.end, h.color});
+    return spans;
+}
+
+QVector<StoredHighlight> fromSpans(const std::vector<qp::HighlightSpan>& spans, const QString& text)
+{
+    QVector<StoredHighlight> out;
+    for (const qp::HighlightSpan& s : spans)
+        out.push_back({s.start, s.end, s.color, text.mid(s.start, s.end - s.start)});
+    return out;
+}
 } // namespace
+
+int QuestionRecord::highlightCount() const
+{
+    int n = 0;
+    for (const auto& list : highlights)
+        n += static_cast<int>(list.size());
+    return n;
+}
 
 QuestionBank::QuestionBank(QObject* parent)
     : QAbstractListModel(parent)
@@ -40,6 +80,27 @@ QString QuestionBank::dataDir() const
 QString QuestionBank::storagePath() const
 {
     return dataDir() + QStringLiteral("/questions.json");
+}
+
+QString QuestionBank::normalizeBody(const QString& text)
+{
+    QString s = text;
+    s.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    s.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    QStringList out;
+    bool pendingBlank = false;
+    for (const QString& line : s.split(QLatin1Char('\n'))) {
+        const QString t = line.simplified();
+        if (t.isEmpty()) {
+            pendingBlank = !out.isEmpty();
+            continue;
+        }
+        if (pendingBlank)
+            out << QString();
+        pendingBlank = false;
+        out << t;
+    }
+    return out.join(QLatin1Char('\n'));
 }
 
 void QuestionBank::reload()
@@ -62,11 +123,13 @@ void QuestionBank::reload()
     }
 
     loadProgress();
+    reanchorHighlights();
     visible_.clear();
     for (int i = 0; i < items_.size(); ++i)
         if (matches(items_[i]))
             visible_.push_back(i);
     endResetModel();
+    ++revision_;
     emit countChanged();
     emit progressChanged();
 }
@@ -93,7 +156,7 @@ QVector<QuestionItem> QuestionBank::parseQuestions(const QByteArray& json, bool 
     for (const QJsonValue& v : array) {
         const QJsonObject o = v.toObject();
         QuestionItem q;
-        q.question = field(o, "question");
+        q.question = normalizeBody(o.value(QStringLiteral("question")).toString());
         if (q.question.isEmpty())
             continue;
         q.id = field(o, "id");
@@ -105,7 +168,20 @@ QVector<QuestionItem> QuestionBank::parseQuestions(const QByteArray& json, bool 
         q.answer = o.value(QStringLiteral("answer")).isDouble()
             ? QString::number(o.value(QStringLiteral("answer")).toDouble(), 'g', 12)
             : field(o, "answer");
-        q.solution = field(o, "solution");
+        const QJsonValue accept = o.value(QStringLiteral("accept"));
+        if (accept.isArray()) {
+            for (const QJsonValue& a : accept.toArray())
+                if (!a.toVariant().toString().trimmed().isEmpty())
+                    q.accept << a.toVariant().toString().trimmed();
+        } else if (accept.isString()) {
+            q.accept = splitAccept(accept.toString());
+        }
+        if (o.value(QStringLiteral("value")).isDouble()) {
+            q.value = o.value(QStringLiteral("value")).toDouble();
+            q.hasValue = true;
+        }
+        q.hint = normalizeBody(o.value(QStringLiteral("hint")).toString());
+        q.solution = normalizeBody(o.value(QStringLiteral("solution")).toString());
         for (const QJsonValue& t : o.value(QStringLiteral("tags")).toArray())
             q.tags << t.toString();
         if (q.category.isEmpty())
@@ -132,6 +208,12 @@ QJsonObject QuestionBank::toJson(const QuestionItem& q)
     o[QStringLiteral("question")] = q.question;
     if (!q.answer.isEmpty())
         o[QStringLiteral("answer")] = q.answer;
+    if (!q.accept.isEmpty())
+        o[QStringLiteral("accept")] = QJsonArray::fromStringList(q.accept);
+    if (q.hasValue)
+        o[QStringLiteral("value")] = q.value;
+    if (!q.hint.isEmpty())
+        o[QStringLiteral("hint")] = q.hint;
     if (!q.solution.isEmpty())
         o[QStringLiteral("solution")] = q.solution;
     if (!q.tags.isEmpty())
@@ -149,18 +231,30 @@ QString QuestionBank::makeId(const QuestionItem& item)
 QuestionItem QuestionBank::fromFields(const QVariantMap& fields)
 {
     QuestionItem q;
-    q.question = fields.value(QStringLiteral("question")).toString().trimmed();
+    q.question = normalizeBody(fields.value(QStringLiteral("question")).toString());
     q.answer = fields.value(QStringLiteral("answer")).toString().trimmed();
-    q.solution = fields.value(QStringLiteral("solution")).toString().trimmed();
+    q.accept = splitAccept(fields.value(QStringLiteral("accept")).toString());
+    q.hint = normalizeBody(fields.value(QStringLiteral("hint")).toString());
+    q.solution = normalizeBody(fields.value(QStringLiteral("solution")).toString());
     q.category = fields.value(QStringLiteral("category")).toString().trimmed();
     q.difficulty = fields.value(QStringLiteral("difficulty")).toString().trimmed();
     q.source = fields.value(QStringLiteral("source")).toString().trimmed();
     for (const QString& tag : fields.value(QStringLiteral("tags")).toString().split(',', Qt::SkipEmptyParts))
-        q.tags << tag.trimmed();
+        if (!tag.trimmed().isEmpty())
+            q.tags << tag.trimmed();
     if (q.category.isEmpty())
         q.category = QStringLiteral("General");
     q.userAdded = true;
     return q;
+}
+
+QString QuestionBank::fieldText(const QuestionItem& item, const QString& field)
+{
+    if (field == kQuestionField)
+        return item.question;
+    if (field == kSolutionField)
+        return item.solution;
+    return {};
 }
 
 int QuestionBank::rowCount(const QModelIndex& parent) const
@@ -189,12 +283,20 @@ QVariant QuestionBank::data(const QModelIndex& index, int role) const
         return q.answer;
     case SolutionRole:
         return q.solution;
+    case HintRole:
+        return q.hint;
     case TagsRole:
         return q.tags;
     case UserAddedRole:
         return q.userAdded;
     case StatusRole:
-        return progress_.value(q.id);
+        return records_.value(q.id).status;
+    case StarredRole:
+        return records_.value(q.id).starred;
+    case HighlightCountRole:
+        return records_.value(q.id).highlightCount();
+    case HasNoteRole:
+        return !records_.value(q.id).note.trimmed().isEmpty();
     default:
         return {};
     }
@@ -210,9 +312,13 @@ QHash<int, QByteArray> QuestionBank::roleNames() const
         {QuestionRole, "question"},
         {AnswerRole, "answer"},
         {SolutionRole, "solution"},
+        {HintRole, "hint"},
         {TagsRole, "tags"},
         {UserAddedRole, "userAdded"},
         {StatusRole, "status"},
+        {StarredRole, "starred"},
+        {HighlightCountRole, "highlightCount"},
+        {HasNoteRole, "hasNote"},
     };
 }
 
@@ -220,8 +326,37 @@ int QuestionBank::solvedCount() const
 {
     int n = 0;
     for (const QuestionItem& q : items_)
-        if (progress_.value(q.id) == QLatin1String("solved"))
+        if (records_.value(q.id).status == QLatin1String("solved"))
             ++n;
+    return n;
+}
+
+int QuestionBank::reviewCount() const
+{
+    int n = 0;
+    for (const QuestionItem& q : items_)
+        if (records_.value(q.id).status == QLatin1String("review"))
+            ++n;
+    return n;
+}
+
+int QuestionBank::starredCount() const
+{
+    int n = 0;
+    for (const QuestionItem& q : items_)
+        if (records_.value(q.id).starred)
+            ++n;
+    return n;
+}
+
+int QuestionBank::annotatedCount() const
+{
+    int n = 0;
+    for (const QuestionItem& q : items_) {
+        const QuestionRecord r = records_.value(q.id);
+        if (r.highlightCount() > 0 || !r.note.trimmed().isEmpty())
+            ++n;
+    }
     return n;
 }
 
@@ -233,6 +368,20 @@ QStringList QuestionBank::categories() const
             list << q.category;
     list.sort(Qt::CaseInsensitive);
     return list;
+}
+
+QVariantMap QuestionBank::categoryProgress(const QString& category) const
+{
+    int total = 0;
+    int solved = 0;
+    for (const QuestionItem& q : items_) {
+        if (q.category != category)
+            continue;
+        ++total;
+        if (records_.value(q.id).status == QLatin1String("solved"))
+            ++solved;
+    }
+    return {{QStringLiteral("total"), total}, {QStringLiteral("solved"), solved}};
 }
 
 void QuestionBank::setSearchText(const QString& text)
@@ -271,22 +420,42 @@ void QuestionBank::setStatusFilter(const QString& status)
     rebuild();
 }
 
+void QuestionBank::clearFilters()
+{
+    searchText_.clear();
+    categoryFilter_.clear();
+    difficultyFilter_.clear();
+    statusFilter_.clear();
+    emit filterChanged();
+    rebuild();
+}
+
 bool QuestionBank::matches(const QuestionItem& q) const
 {
     if (!categoryFilter_.isEmpty() && q.category.compare(categoryFilter_, Qt::CaseInsensitive) != 0)
         return false;
     if (!difficultyFilter_.isEmpty() && q.difficulty.compare(difficultyFilter_, Qt::CaseInsensitive) != 0)
         return false;
+    const QuestionRecord record = records_.value(q.id);
     if (!statusFilter_.isEmpty()) {
-        const QString s = progress_.value(q.id);
-        if (statusFilter_ == QLatin1String("new") ? !s.isEmpty() : s != statusFilter_)
+        bool keep = false;
+        if (statusFilter_ == QLatin1String("new"))
+            keep = record.status.isEmpty();
+        else if (statusFilter_ == QLatin1String("starred"))
+            keep = record.starred;
+        else if (statusFilter_ == QLatin1String("annotated"))
+            keep = record.highlightCount() > 0 || !record.note.trimmed().isEmpty();
+        else
+            keep = record.status == statusFilter_;
+        if (!keep)
             return false;
     }
     if (!searchText_.trimmed().isEmpty()) {
         const QString needle = searchText_.trimmed();
         const bool hit = q.question.contains(needle, Qt::CaseInsensitive)
             || q.category.contains(needle, Qt::CaseInsensitive) || q.source.contains(needle, Qt::CaseInsensitive)
-            || q.tags.join(' ').contains(needle, Qt::CaseInsensitive);
+            || q.tags.join(' ').contains(needle, Qt::CaseInsensitive)
+            || record.note.contains(needle, Qt::CaseInsensitive);
         if (!hit)
             return false;
     }
@@ -318,6 +487,7 @@ QVariantMap QuestionBank::get(const QString& id) const
     if (i < 0)
         return {};
     const QuestionItem& q = items_[i];
+    const QuestionRecord record = records_.value(q.id);
     return {
         {QStringLiteral("questionId"), q.id},
         {QStringLiteral("category"), q.category},
@@ -325,10 +495,15 @@ QVariantMap QuestionBank::get(const QString& id) const
         {QStringLiteral("source"), q.source},
         {QStringLiteral("question"), q.question},
         {QStringLiteral("answer"), q.answer},
+        {QStringLiteral("accept"), q.accept.join(QStringLiteral("; "))},
+        {QStringLiteral("hint"), q.hint},
         {QStringLiteral("solution"), q.solution},
         {QStringLiteral("tags"), q.tags.join(QStringLiteral(", "))},
         {QStringLiteral("userAdded"), q.userAdded},
-        {QStringLiteral("status"), progress_.value(q.id)},
+        {QStringLiteral("status"), record.status},
+        {QStringLiteral("starred"), record.starred},
+        {QStringLiteral("note"), record.note},
+        {QStringLiteral("highlightCount"), record.highlightCount()},
     };
 }
 
@@ -382,7 +557,11 @@ QString QuestionBank::updateQuestion(const QString& id, const QVariantMap& field
     q.id = id;
     items_[i] = q;
     saveUserQuestions();
+    reanchorHighlights();
+    saveProgress();
     rebuild();
+    ++revision_;
+    emit progressChanged();
     return {};
 }
 
@@ -392,10 +571,11 @@ bool QuestionBank::removeQuestion(const QString& id)
     if (i < 0 || !items_[i].userAdded)
         return false;
     items_.removeAt(i);
-    progress_.remove(id);
+    records_.remove(id);
     saveUserQuestions();
     saveProgress();
     rebuild();
+    ++revision_;
     emit progressChanged();
     return true;
 }
@@ -459,65 +639,240 @@ void QuestionBank::saveUserQuestions() const
     file.commit();
 }
 
+void QuestionBank::recordChanged(const QString& id, const QVector<int>& roles)
+{
+    if (records_.contains(id) && records_.value(id).isEmpty())
+        records_.remove(id);
+    saveProgress();
+    ++revision_;
+    const int row = static_cast<int>(visible_.indexOf(indexOf(id)));
+    if (row >= 0)
+        emit dataChanged(index(row), index(row), QList<int>(roles.begin(), roles.end()));
+    emit progressChanged();
+}
+
 void QuestionBank::setStatus(const QString& id, const QString& status)
 {
-    if (progress_.value(id) == status)
+    if (records_.value(id).status == status)
         return;
-    if (status.isEmpty())
-        progress_.remove(id);
-    else
-        progress_[id] = status;
-    saveProgress();
+    records_[id].status = status;
+    recordChanged(id, {StatusRole});
+}
 
-    const int item = indexOf(id);
-    const int row = static_cast<int>(visible_.indexOf(item));
-    if (row >= 0)
-        emit dataChanged(index(row), index(row), {StatusRole});
-    emit progressChanged();
+void QuestionBank::setStarred(const QString& id, bool starred)
+{
+    if (records_.value(id).starred == starred)
+        return;
+    records_[id].starred = starred;
+    recordChanged(id, {StarredRole});
+}
+
+void QuestionBank::setNote(const QString& id, const QString& note)
+{
+    if (records_.value(id).note == note)
+        return;
+    records_[id].note = note;
+    recordChanged(id, {HasNoteRole});
 }
 
 void QuestionBank::resetProgress()
 {
-    progress_.clear();
+    for (auto it = records_.begin(); it != records_.end();) {
+        it->status.clear();
+        if (it->isEmpty())
+            it = records_.erase(it);
+        else
+            ++it;
+    }
     saveProgress();
+    ++revision_;
     if (!visible_.isEmpty())
         emit dataChanged(index(0), index(static_cast<int>(visible_.size()) - 1), {StatusRole});
     emit progressChanged();
 }
 
-bool QuestionBank::checkAnswer(const QString& id, const QString& attempt) const
+QVariantList QuestionBank::highlights(const QString& id, const QString& field) const
+{
+    QVariantList list;
+    for (const StoredHighlight& h : records_.value(id).highlights.value(field))
+        list << QVariantMap{
+            {QStringLiteral("start"), h.start},
+            {QStringLiteral("end"), h.end},
+            {QStringLiteral("color"), h.color},
+        };
+    return list;
+}
+
+void QuestionBank::highlight(const QString& id, const QString& field, int start, int end, int color)
+{
+    const int i = indexOf(id);
+    if (i < 0)
+        return;
+    const QString text = fieldText(items_[i], field);
+    if (text.isEmpty())
+        return;
+    start = std::clamp(start, 0, static_cast<int>(text.size()));
+    end = std::clamp(end, 0, static_cast<int>(text.size()));
+    if (start == end)
+        return;
+
+    QuestionRecord& record = records_[id];
+    const auto before = toSpans(record.highlights.value(field));
+    const auto after = qp::paintSpan(before, start, end, color);
+    if (after == before) {
+        if (record.isEmpty())
+            records_.remove(id);
+        return;
+    }
+    if (after.empty())
+        record.highlights.remove(field);
+    else
+        record.highlights[field] = fromSpans(after, text);
+    recordChanged(id, {HighlightCountRole});
+}
+
+void QuestionBank::clearHighlights(const QString& id)
+{
+    if (records_.value(id).highlightCount() == 0)
+        return;
+    records_[id].highlights.clear();
+    recordChanged(id, {HighlightCountRole});
+}
+
+void QuestionBank::reanchorHighlights()
+{
+    for (auto it = records_.begin(); it != records_.end(); ++it) {
+        if (it->highlights.isEmpty())
+            continue;
+        const int i = indexOf(it.key());
+        if (i < 0)
+            continue; // keep annotations for questions that may be re-imported later
+        for (auto f = it->highlights.begin(); f != it->highlights.end();) {
+            const QString text = fieldText(items_[i], f.key());
+            std::vector<qp::HighlightSpan> spans;
+            for (const StoredHighlight& h : f.value()) {
+                const int length = h.end - h.start;
+                if (length <= 0)
+                    continue;
+                if (h.text.isEmpty() || text.mid(h.start, length) == h.text) {
+                    spans.push_back({h.start, h.end, h.color});
+                    continue;
+                }
+                const int moved = static_cast<int>(text.indexOf(h.text));
+                if (moved >= 0)
+                    spans.push_back({moved, moved + static_cast<int>(h.text.size()), h.color});
+            }
+            spans = qp::normalizeSpans(spans, static_cast<int>(text.size()));
+            if (spans.empty()) {
+                f = it->highlights.erase(f);
+            } else {
+                f.value() = fromSpans(spans, text);
+                ++f;
+            }
+        }
+    }
+}
+
+QString QuestionBank::checkAnswer(const QString& id, const QString& attempt) const
 {
     const int i = indexOf(id);
     if (i < 0 || items_[i].answer.isEmpty())
-        return false;
-    const QString expected = items_[i].answer.trimmed();
-    const QString given = attempt.trimmed();
-    const auto a = qp::Rational::parse(expected.toStdString());
-    const auto b = qp::Rational::parse(given.toStdString());
-    if (a && b)
-        return *a == *b;
-    return expected.compare(given, Qt::CaseInsensitive) == 0;
+        return {};
+    const QuestionItem& q = items_[i];
+    qp::AnswerKey key;
+    key.accepted.push_back(q.answer.toStdString());
+    for (const QString& a : q.accept)
+        key.accepted.push_back(a.toStdString());
+    if (q.hasValue)
+        key.value = q.value;
+    switch (qp::checkAnswer(key, attempt.toStdString())) {
+    case qp::AnswerVerdict::Correct:
+        return QStringLiteral("correct");
+    case qp::AnswerVerdict::Close:
+        return QStringLiteral("close");
+    case qp::AnswerVerdict::Wrong:
+        break;
+    }
+    return QStringLiteral("wrong");
 }
 
 void QuestionBank::loadProgress()
 {
-    progress_.clear();
+    records_.clear();
     QFile file(dataDir() + QStringLiteral("/progress.json"));
     if (!file.open(QIODevice::ReadOnly))
         return;
-    const QJsonObject o = QJsonDocument::fromJson(file.readAll()).object();
-    for (auto it = o.begin(); it != o.end(); ++it)
-        progress_.insert(it.key(), it.value().toString());
+    const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+
+    // Version 1 was a flat { id: status } map.
+    if (!root.contains(QStringLiteral("version"))) {
+        for (auto it = root.begin(); it != root.end(); ++it)
+            if (!it.value().toString().isEmpty())
+                records_[it.key()].status = it.value().toString();
+        return;
+    }
+
+    const QJsonObject questions = root.value(QStringLiteral("questions")).toObject();
+    for (auto it = questions.begin(); it != questions.end(); ++it) {
+        const QJsonObject o = it.value().toObject();
+        QuestionRecord r;
+        r.status = o.value(QStringLiteral("status")).toString();
+        r.starred = o.value(QStringLiteral("starred")).toBool();
+        r.note = o.value(QStringLiteral("note")).toString();
+        const QJsonObject fields = o.value(QStringLiteral("highlights")).toObject();
+        for (auto f = fields.begin(); f != fields.end(); ++f) {
+            QVector<StoredHighlight> list;
+            for (const QJsonValue& v : f.value().toArray()) {
+                const QJsonObject h = v.toObject();
+                list.push_back({h.value(QStringLiteral("start")).toInt(), h.value(QStringLiteral("end")).toInt(),
+                                h.value(QStringLiteral("color")).toInt(), h.value(QStringLiteral("text")).toString()});
+            }
+            if (!list.isEmpty())
+                r.highlights.insert(f.key(), list);
+        }
+        if (!r.isEmpty())
+            records_.insert(it.key(), r);
+    }
 }
 
 void QuestionBank::saveProgress() const
 {
-    QJsonObject o;
-    for (auto it = progress_.begin(); it != progress_.end(); ++it)
-        o[it.key()] = it.value();
+    QJsonObject questions;
+    for (auto it = records_.begin(); it != records_.end(); ++it) {
+        const QuestionRecord& r = it.value();
+        if (r.isEmpty())
+            continue;
+        QJsonObject o;
+        if (!r.status.isEmpty())
+            o[QStringLiteral("status")] = r.status;
+        if (r.starred)
+            o[QStringLiteral("starred")] = true;
+        if (!r.note.isEmpty())
+            o[QStringLiteral("note")] = r.note;
+        if (r.highlightCount() > 0) {
+            QJsonObject fields;
+            for (auto f = r.highlights.begin(); f != r.highlights.end(); ++f) {
+                QJsonArray list;
+                for (const StoredHighlight& h : f.value())
+                    list.append(QJsonObject{
+                        {QStringLiteral("start"), h.start},
+                        {QStringLiteral("end"), h.end},
+                        {QStringLiteral("color"), h.color},
+                        {QStringLiteral("text"), h.text},
+                    });
+                fields[f.key()] = list;
+            }
+            o[QStringLiteral("highlights")] = fields;
+        }
+        questions[it.key()] = o;
+    }
+    QJsonObject root;
+    root[QStringLiteral("version")] = 2;
+    root[QStringLiteral("questions")] = questions;
+
     QSaveFile file(dataDir() + QStringLiteral("/progress.json"));
     if (!file.open(QIODevice::WriteOnly))
         return;
-    file.write(QJsonDocument(o).toJson(QJsonDocument::Compact));
+    file.write(QJsonDocument(root).toJson(QJsonDocument::Compact));
     file.commit();
 }

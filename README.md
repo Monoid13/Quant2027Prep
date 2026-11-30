@@ -3,31 +3,51 @@
 A C++ / Qt Quick mobile app for preparing for quant trading interviews and online assessments.
 It runs on Android and iOS, and on desktop for development.
 
-## Games
+## Features
 
-| Game | What it trains |
-| --- | --- |
-| **Zetamac Arithmetic** | The classic 120-second speed drill. Addition, subtraction, multiplication and division with configurable operand ranges. There is no submit button: the next problem appears as soon as you type the right answer. |
-| **80 in 8** | An Optiver-style numerical test with 80 multiple-choice questions in 8 minutes and negative marking. Questions cover decimals, fractions, percentages, squares, large multiplications and mixed operations, with close distractors. You can review every miss at the end. |
-| **Number Sequences** | Find the next term. Rules include arithmetic and geometric progressions, growing or multiplying differences, Fibonacci-style sums, interleaved sequences, alternating operations, powers, primes and more. Each missed sequence shows its rule. |
-| **Market Making** | Quote two-way markets on the sum of hidden playing cards against an informed counterparty, under a maximum width. The results split your P&L into edge against fair value and luck. |
-| **Bet Sizing (Kelly)** | Size a series of positive- and negative-edge bets. Your bankroll is compared with a Kelly bettor who saw the same outcomes. |
+**Zetamac Arithmetic.** The classic 120-second speed drill. Addition, subtraction, multiplication and division
+with configurable operand ranges and duration. There is no submit button: the next problem appears as soon as you
+type the right answer. Results show your average time per operation and your slowest problems.
 
-There is also a **Question Bank** for interview questions (it starts empty) and a **Progress** screen with personal bests, averages and score history for every game.
+**Question Bank.** 163 bundled interview questions across probability, expected value, combinatorics,
+statistics, brainteasers, mental maths, sequences and markets & trading, each with an answer, a hint and a worked
+solution. You can also add or import your own.
+
+- **Highlighting.** Long-press a word and drag to select, then pick a colour (or Copy). Tap a highlight to recolour or
+  remove it. Tap ✎ for the highlighter pen: drag straight across the text to paint, or choose Erase. Works with touch
+  on Android and iOS and with the mouse on desktop.
+- **Notes and stars.** Keep your working for each question, and star questions to find them later.
+- **Answer checking.** Answers match by value, so `1/6`, `2/12`, `0.167` and `16.7%` are all accepted. Answers rounded
+  to fewer than three significant figures are reported as close.
+- **Filters.** Search by text, tags or your notes, and filter by category, difficulty, status, starred, or
+  questions with highlights and notes.
+
+**Progress.** Zetamac personal bests, averages and score history, plus question-bank progress by category.
+
+## Screen sizes
+
+The layout adapts to the device:
+
+- Phones get the whole screen. On desktop the window opens at a phone-like size that fits the monitor.
+- Content stays clear of the status bar, navigation or gesture bar and notches. On Qt 6.9 and later this uses
+  `QWindow::safeAreaMargins()`; on older versions it compares the window with the screen's available area, which
+  covers Android 15's edge-to-edge mode.
+- The Zetamac keypad scales with the screen height. In landscape the problem and keypad sit side by side.
+- On tablets and wide windows, content is limited to a readable column width and centred.
 
 ## Project layout
 
 ```
-core/            Portable C++17 game engines (no Qt dependency)
-  include/quantcore/   rational, arithmetic, eighty_in_eight, sequences, market_making, kelly
+core/            Portable C++17 logic (no Qt dependency)
+  include/quantcore/   arithmetic (Zetamac), rational, answer_check, highlights
 tests/           Unit tests for the engines (CTest)
 app/
-  src/           Qt controllers exposed to QML (one per game, plus StatsStore and QuestionBank)
+  src/           Qt controllers exposed to QML (ZetamacGame, QuestionBank, StatsStore, DeviceInsets)
   qml/           User interface
-  data/questions.json  Bundled question bank (empty; fill it in)
+  data/questions.json  Bundled question bank
 ```
 
-All game logic lives in `core/`, so it can be tested and reused without Qt. The `app/` layer adds timers,
+The drill generator, answer matching and highlight logic live in `core/`, so it can be tested and reused without Qt. The `app/` layer adds timers,
 settings persistence and the UI.
 
 ## Building
@@ -52,7 +72,7 @@ ctest --test-dir build --output-on-failure
 ./build/app/QuantPrep
 ```
 
-To build and test only the engines without Qt, add `-DQUANTPREP_BUILD_APP=OFF` to the first command.
+To build and test only the core library without Qt, add `-DQUANTPREP_BUILD_APP=OFF` to the first command.
 
 ### Android
 
@@ -81,7 +101,7 @@ Open `build-ios/QuantPrep.xcodeproj` in Xcode, choose your signing team and run 
 
 You can add questions in three ways:
 
-1. **Bundled with the app.** Put them in `app/data/questions.json` before building.
+1. **Bundled with the app.** Add them to `app/data/questions.json` before building.
 2. **On the device.** Tap **+ Add** in the Question Bank.
 3. **Import.** Paste JSON into **Import** in the Question Bank. Questions added on the device can be copied back out
    as JSON from the same screen.
@@ -99,6 +119,8 @@ Format (only `question` is required):
       "source": "Jane Street",
       "question": "Two fair dice are rolled. What is the probability the sum is 7?",
       "answer": "1/6",
+      "accept": ["one sixth"],
+      "hint": "Count the ordered pairs.",
       "solution": "6 of the 36 equally likely outcomes sum to 7.",
       "tags": ["dice"]
     }
@@ -107,17 +129,13 @@ Format (only `question` is required):
 ```
 
 A bare array of question objects also works. If `id` is omitted, one is derived from the question text.
-Numeric answers are checked exactly, so `1/6`, `2/12` and `0.5`/`1/2` are matched by value. Text answers are
-compared case-insensitively. Difficulty filters expect `Easy`, `Medium` or `Hard`.
-
-## Adding a game
-
-1. Write the engine in `core/` and test it in `tests/core_tests.cpp`.
-2. Wrap it in a `QObject` under `app/src/` with `QML_ELEMENT`. Derive from `TimedGame` if it has a countdown.
-3. Add a page in `app/qml/`, list the new files in `app/CMakeLists.txt`, and add a `GameCard` on `HomePage.qml`.
-4. Record results with `StatsStore.record("<key>", score)` and add the key to `StatsPage.qml`.
+Numeric answers are matched by value, so `1/6`, `2/12`, `0.167` and `16.7%` all count. `accept` lists other
+spellings that also count, and `value` gives a number for answers with no exact decimal form (for example
+`"answer": "e", "value": 2.718281828`). Text answers are compared case-insensitively. Questions without an `answer`
+just show their solution. Difficulty filters expect `Easy`, `Medium` or `Hard`.
 
 ## Data storage
 
-Scores (`stats.json`), user questions (`questions.json`) and question progress (`progress.json`) are stored in the
-platform's app data directory. Game settings are stored with `QSettings`.
+Scores (`stats.json`), user questions (`questions.json`) and per-question progress, stars, notes and highlights
+(`progress.json`) are stored in the platform's app data directory. Highlights store the text they cover, so they
+are moved or dropped correctly if a question's wording changes. Game settings are stored with `QSettings`.

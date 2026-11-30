@@ -4,8 +4,6 @@ import QtQuick.Layouts
 
 GridLayout {
     id: pad
-    property bool allowMinus: false
-    property bool allowDecimal: false
     signal keyTapped(string key)
 
     columns: 3
@@ -22,8 +20,8 @@ GridLayout {
 
     KeypadButton {
         emphasised: true
-        label: pad.allowMinus ? "±" : pad.allowDecimal ? "." : "C"
-        onTapped: pad.keyTapped(pad.allowMinus ? "-" : pad.allowDecimal ? "." : "clear")
+        label: "C"
+        onTapped: pad.keyTapped("clear")
     }
     KeypadButton {
         label: "0"

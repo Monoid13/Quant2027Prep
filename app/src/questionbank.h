@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QStringList>
+#include <QVariantList>
 #include <QVariantMap>
 #include <QVector>
 #include <QtQml/qqmlregistration.h>
@@ -15,9 +16,31 @@ struct QuestionItem {
     QString source;
     QString question;
     QString answer;
+    QStringList accept; // alternative accepted answers
+    double value = 0.0; // numeric value for answers without an exact form
+    bool hasValue = false;
+    QString hint;
     QString solution;
     QStringList tags;
     bool userAdded = false;
+};
+
+struct StoredHighlight {
+    int start = 0;
+    int end = 0;
+    int color = 0;
+    QString text; // the highlighted characters, used to re-anchor if the question text changes
+};
+
+// What the user has done with a question: status, star, notes and highlights.
+struct QuestionRecord {
+    QString status; // "", "solved" or "review"
+    bool starred = false;
+    QString note;
+    QHash<QString, QVector<StoredHighlight>> highlights; // keyed by field: "question" or "solution"
+
+    int highlightCount() const;
+    bool isEmpty() const { return status.isEmpty() && !starred && note.isEmpty() && highlightCount() == 0; }
 };
 
 // Interview question bank. Questions come from the bundled data/questions.json
@@ -29,7 +52,11 @@ class QuestionBank : public QAbstractListModel {
 
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(int totalCount READ totalCount NOTIFY countChanged)
+    Q_PROPERTY(int revision READ revision NOTIFY progressChanged)
     Q_PROPERTY(int solvedCount READ solvedCount NOTIFY progressChanged)
+    Q_PROPERTY(int reviewCount READ reviewCount NOTIFY progressChanged)
+    Q_PROPERTY(int starredCount READ starredCount NOTIFY progressChanged)
+    Q_PROPERTY(int annotatedCount READ annotatedCount NOTIFY progressChanged)
     Q_PROPERTY(QStringList categories READ categories NOTIFY countChanged)
     Q_PROPERTY(QString searchText READ searchText WRITE setSearchText NOTIFY filterChanged)
     Q_PROPERTY(QString categoryFilter READ categoryFilter WRITE setCategoryFilter NOTIFY filterChanged)
@@ -45,9 +72,13 @@ public:
         QuestionRole,
         AnswerRole,
         SolutionRole,
+        HintRole,
         TagsRole,
         UserAddedRole,
         StatusRole,
+        StarredRole,
+        HighlightCountRole,
+        HasNoteRole,
     };
     Q_ENUM(Role)
 
@@ -59,8 +90,14 @@ public:
 
     int count() const { return static_cast<int>(visible_.size()); }
     int totalCount() const { return static_cast<int>(items_.size()); }
+    int revision() const { return revision_; }
     int solvedCount() const;
+    int reviewCount() const;
+    int starredCount() const;
+    int annotatedCount() const;
     QStringList categories() const;
+    // { total, solved } for one category.
+    Q_INVOKABLE QVariantMap categoryProgress(const QString& category) const;
 
     QString searchText() const { return searchText_; }
     void setSearchText(const QString& text);
@@ -70,6 +107,7 @@ public:
     void setDifficultyFilter(const QString& difficulty);
     QString statusFilter() const { return statusFilter_; }
     void setStatusFilter(const QString& status);
+    Q_INVOKABLE void clearFilters();
 
     Q_INVOKABLE QVariantMap get(const QString& id) const;
     Q_INVOKABLE QString randomId(const QString& excludeId = QString()) const;
@@ -84,14 +122,29 @@ public:
     Q_INVOKABLE void copyToClipboard(const QString& text) const;
     Q_INVOKABLE QString clipboardText() const;
 
-    Q_INVOKABLE QString status(const QString& id) const { return progress_.value(id); }
+    Q_INVOKABLE QString status(const QString& id) const { return records_.value(id).status; }
     Q_INVOKABLE void setStatus(const QString& id, const QString& status);
+    Q_INVOKABLE void setStarred(const QString& id, bool starred);
+    Q_INVOKABLE QString note(const QString& id) const { return records_.value(id).note; }
+    Q_INVOKABLE void setNote(const QString& id, const QString& note);
+    // Clears solved / review marks. Stars, notes and highlights are kept.
     Q_INVOKABLE void resetProgress();
-    // Numeric answers are compared exactly (1/2 == 0.5); text answers case-insensitively.
-    Q_INVOKABLE bool checkAnswer(const QString& id, const QString& attempt) const;
+
+    // Highlights are character ranges [start, end) of the question or solution text as returned by get().
+    // field is "question" or "solution"; a negative colour erases.
+    Q_INVOKABLE QVariantList highlights(const QString& id, const QString& field) const;
+    Q_INVOKABLE void highlight(const QString& id, const QString& field, int start, int end, int color);
+    Q_INVOKABLE void clearHighlights(const QString& id);
+
+    // Returns "correct", "close" or "wrong" (or "" when the question has no answer).
+    Q_INVOKABLE QString checkAnswer(const QString& id, const QString& attempt) const;
 
     Q_INVOKABLE void reload();
     Q_INVOKABLE QString storagePath() const;
+
+    // Trims lines, collapses runs of spaces and keeps at most one blank line between paragraphs,
+    // so highlight offsets line up with what the text view shows.
+    static QString normalizeBody(const QString& text);
 
 signals:
     void countChanged();
@@ -103,6 +156,7 @@ private:
     static QJsonObject toJson(const QuestionItem& item);
     static QString makeId(const QuestionItem& item);
     static QuestionItem fromFields(const QVariantMap& fields);
+    static QString fieldText(const QuestionItem& item, const QString& field);
 
     int indexOf(const QString& id) const;
     bool matches(const QuestionItem& item) const;
@@ -110,13 +164,16 @@ private:
     void saveUserQuestions() const;
     void loadProgress();
     void saveProgress() const;
+    void reanchorHighlights();
+    void recordChanged(const QString& id, const QVector<int>& roles);
     QString dataDir() const;
 
     QVector<QuestionItem> items_;
     QVector<int> visible_;
-    QHash<QString, QString> progress_;
+    QHash<QString, QuestionRecord> records_;
     QString searchText_;
     QString categoryFilter_;
     QString difficultyFilter_;
     QString statusFilter_;
+    int revision_ = 0;
 };

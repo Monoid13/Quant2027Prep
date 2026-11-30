@@ -8,19 +8,14 @@ Page {
     title: "Progress"
     background: Rectangle { color: Theme.background }
 
-    readonly property var games: [
-        { key: "zetamac", name: "Zetamac Arithmetic", color: Theme.accent, format: v => v.toFixed(0) },
-        { key: "eightyInEight", name: "80 in 8", color: Theme.blue, format: v => v.toFixed(0) },
-        { key: "sequences", name: "Number Sequences", color: Theme.purple, format: v => v.toFixed(0) },
-        { key: "marketMaking", name: "Market Making P&L", color: Theme.orange, format: v => Theme.signed(v, 1) },
-        { key: "kelly", name: "Bet Sizing bankroll", color: Theme.pink, format: v => Theme.money(v) }
-    ]
+    readonly property bool hasZetamac: { StatsStore.revision; return StatsStore.hasScores("zetamac") }
 
     Dialog {
         id: confirmReset
         anchors.centerIn: parent
+        width: Math.min(parent.width - 32, 360)
         modal: true
-        title: "Reset all statistics?"
+        title: "Reset statistics?"
         standardButtons: Dialog.Cancel | Dialog.Reset
         onReset: {
             StatsStore.clear()
@@ -28,75 +23,96 @@ Page {
             close()
         }
         Label {
-            width: 260
+            width: parent.width
             wrapMode: Text.WordWrap
-            text: "Scores for every game and question-bank progress will be erased."
+            text: "Zetamac scores and solved / review marks will be erased. "
+                  + "Stars, notes and highlights are kept."
         }
     }
 
-    Flickable {
+    PageColumn {
         anchors.fill: parent
-        contentHeight: column.implicitHeight + 32
-        clip: true
 
-        ColumnLayout {
-            id: column
-            x: Theme.gutter
-            width: parent.width - Theme.gutter * 2
-            spacing: 12
+        SectionCard {
+            title: "Zetamac Arithmetic"
 
-            Repeater {
-                model: page.games
-                SectionCard {
-                    id: gameCard
-                    title: modelData.name
-                    readonly property bool hasData: { StatsStore.revision; return StatsStore.hasScores(modelData.key) }
-
-                    Label {
-                        visible: !gameCard.hasData
-                        text: "No games played yet."
-                        color: Theme.textMuted
-                    }
-                    RowLayout {
-                        visible: gameCard.hasData
-                        spacing: 8
-                        StatTile {
-                            label: "Best"
-                            valueColor: modelData.color
-                            value: { StatsStore.revision; return modelData.format(StatsStore.best(modelData.key)) }
-                        }
-                        StatTile {
-                            label: "Avg (last 10)"
-                            value: { StatsStore.revision; return modelData.format(StatsStore.average(modelData.key, 10)) }
-                        }
-                        StatTile {
-                            label: "Played"
-                            value: { StatsStore.revision; return StatsStore.plays(modelData.key) }
-                        }
-                    }
-                    LineChart {
-                        Layout.fillWidth: true
-                        implicitHeight: 110
-                        visible: gameCard.hasData
-                        series: { StatsStore.revision; return [{ values: StatsStore.recentScores(modelData.key, 30), color: modelData.color }] }
-                    }
+            Label {
+                visible: !page.hasZetamac
+                text: "No games played yet."
+                color: Theme.textMuted
+            }
+            RowLayout {
+                visible: page.hasZetamac
+                spacing: 8
+                StatTile {
+                    label: "Best"
+                    valueColor: Theme.accent
+                    value: { StatsStore.revision; return StatsStore.best("zetamac").toFixed(0) }
+                }
+                StatTile {
+                    label: "Avg (last 10)"
+                    value: { StatsStore.revision; return StatsStore.average("zetamac", 10).toFixed(1) }
+                }
+                StatTile {
+                    label: "Played"
+                    value: { StatsStore.revision; return StatsStore.plays("zetamac") }
                 }
             }
-
-            SectionCard {
-                title: "Question bank"
-                RowLayout {
-                    spacing: 8
-                    StatTile { label: "Questions"; value: QuestionBank.totalCount }
-                    StatTile { label: "Solved"; value: QuestionBank.solvedCount; valueColor: Theme.accent }
-                }
-            }
-
-            AccentButton {
-                outlined: true
-                text: "Reset all statistics"
-                onClicked: confirmReset.open()
+            LineChart {
+                Layout.fillWidth: true
+                implicitHeight: 120
+                visible: page.hasZetamac
+                series: { StatsStore.revision; return [{ values: StatsStore.recentScores("zetamac", 30), color: Theme.accent }] }
             }
         }
+
+        SectionCard {
+            title: "Question bank"
+            RowLayout {
+                spacing: 8
+                StatTile { label: "Questions"; value: QuestionBank.totalCount }
+                StatTile { label: "Solved"; value: QuestionBank.solvedCount; valueColor: Theme.accent }
+                StatTile { label: "To review"; value: QuestionBank.reviewCount; valueColor: Theme.orange }
+            }
+            RowLayout {
+                spacing: 8
+                StatTile { label: "Starred"; value: QuestionBank.starredCount; valueColor: Theme.warning }
+                StatTile { label: "Annotated"; value: QuestionBank.annotatedCount; valueColor: Theme.blue }
+            }
+            Repeater {
+                model: QuestionBank.categories
+                RowLayout {
+                    Layout.fillWidth: true
+                    readonly property var counts: {
+                        QuestionBank.revision
+                        return page.categoryCounts(modelData)
+                    }
+                    Label { Layout.fillWidth: true; text: modelData; elide: Text.ElideRight }
+                    Label { text: counts.solved + " / " + counts.total; color: Theme.textMuted }
+                    Rectangle {
+                        Layout.preferredWidth: 80
+                        implicitHeight: 6
+                        radius: 3
+                        color: Theme.surfaceHigh
+                        Rectangle {
+                            width: parent.width * (counts.total ? counts.solved / counts.total : 0)
+                            height: parent.height
+                            radius: 3
+                            color: Theme.accent
+                        }
+                    }
+                }
+            }
+        }
+
+        AccentButton {
+            outlined: true
+            text: "Reset statistics"
+            onClicked: confirmReset.open()
+        }
+    }
+
+    function categoryCounts(category) {
+        return QuestionBank.categoryProgress(category)
     }
 }

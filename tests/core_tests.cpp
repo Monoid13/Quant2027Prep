@@ -1,14 +1,10 @@
+#include "quantcore/answer_check.hpp"
 #include "quantcore/arithmetic.hpp"
-#include "quantcore/eighty_in_eight.hpp"
-#include "quantcore/kelly.hpp"
-#include "quantcore/market_making.hpp"
+#include "quantcore/highlights.hpp"
 #include "quantcore/rational.hpp"
-#include "quantcore/sequences.hpp"
 
-#include <cmath>
-#include <functional>
 #include <iostream>
-#include <set>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -78,104 +74,81 @@ void testArithmetic()
     check(gen.next(rng).operation == '+', "falls back to addition when nothing enabled");
 }
 
-void testEightyInEight()
+void testAnswerCheck()
 {
-    qp::Random rng(7);
-    qp::EightyInEightGenerator gen;
-    std::set<std::string> categories;
-    for (int i = 0; i < 3000; ++i) {
-        const auto q = gen.next(rng, 4);
-        categories.insert(q.category);
-        check(q.options.size() == 4, "four options");
-        check(q.correctIndex >= 0 && q.correctIndex < 4, "correct index in range");
-        std::set<std::string> unique(q.options.begin(), q.options.end());
-        check(unique.size() == q.options.size(), "options are distinct: " + q.text);
-        const auto parsed = qp::Rational::parse(q.options[static_cast<std::size_t>(q.correctIndex)]);
-        check(parsed.has_value() && *parsed == q.answer, "correct option equals answer: " + q.text);
-    }
-    check(categories.size() >= 8, "question variety");
+    using qp::AnswerKey;
+    using qp::AnswerVerdict;
+    using qp::checkAnswer;
+    using qp::Rational;
 
-    qp::EightyInEightSettings settings;
-    settings.questionCount = 10;
-    qp::EightyInEightSession session;
-    session.start(settings, rng);
-    check(session.total() == 10 && !session.finished(), "session starts");
-    session.answer(session.current().correctIndex);
-    session.answer((session.current().correctIndex + 1) % 4);
-    session.skip();
-    check(session.correct() == 1 && session.wrong() == 1 && session.skipped() == 1, "tallies");
-    check(session.score() == 0, "negative marking");
-    while (!session.finished())
-        session.skip();
-    check(session.index() == 10, "session runs to the end");
+    check(qp::parseNumber("37.5%") == Rational(3, 8), "percentages");
+    check(qp::parseNumber("$1,200") == Rational(1200), "currency and thousands separators");
+    check(qp::parseNumber("2,598,960") == Rational(2598960), "several separators");
+    check(!qp::parseNumber("1,2").has_value(), "a comma that is not a thousands separator");
+    check(qp::parseNumber("7.5\xC2\xB0") == Rational(15, 2), "degree sign");
+    check(qp::parseNumber("48 mph") == Rational(48), "trailing unit");
+    check(!qp::parseNumber("e").has_value(), "a letter is not a number");
+    check(!qp::parseNumber("92 and 108").has_value(), "two numbers are not one");
+    check(qp::normalizeAnswerText("  The   Same. ") == "the same", "text normalisation");
+
+    const AnswerKey sixth{{"1/6"}, std::nullopt};
+    check(checkAnswer(sixth, "1/6") == AnswerVerdict::Correct, "exact fraction");
+    check(checkAnswer(sixth, "2/12") == AnswerVerdict::Correct, "equivalent fraction");
+    check(checkAnswer(sixth, "0.167") == AnswerVerdict::Correct, "rounded to three significant figures");
+    check(checkAnswer(sixth, "16.7%") == AnswerVerdict::Correct, "rounded percentage");
+    check(checkAnswer(sixth, "0.17") == AnswerVerdict::Close, "two significant figures is close");
+    check(checkAnswer(sixth, "0.166") == AnswerVerdict::Close, "truncated is close");
+    check(checkAnswer(sixth, "1/5") == AnswerVerdict::Wrong, "wrong fraction");
+    check(checkAnswer(sixth, "") == AnswerVerdict::Wrong, "empty attempt");
+
+    const AnswerKey half{{"0.5"}, std::nullopt};
+    check(checkAnswer(half, "50%") == AnswerVerdict::Correct, "percentage equals decimal");
+    check(checkAnswer(half, "1/2") == AnswerVerdict::Correct, "fraction equals decimal");
+
+    const AnswerKey e{{"e"}, 2.718281828459045};
+    check(checkAnswer(e, "E") == AnswerVerdict::Correct, "text answers ignore case");
+    check(checkAnswer(e, "2.718") == AnswerVerdict::Correct, "rounded irrational");
+    check(checkAnswer(e, "2.7") == AnswerVerdict::Close, "coarse irrational");
+    check(checkAnswer(e, "3") == AnswerVerdict::Wrong, "far from e");
+
+    const AnswerKey cents{{"0.05", "5 cents"}, std::nullopt};
+    check(checkAnswer(cents, "$0.05") == AnswerVerdict::Correct, "dollar sign");
+    check(checkAnswer(cents, "5 Cents") == AnswerVerdict::Correct, "alternative spelling");
+    check(checkAnswer(cents, "0.10") == AnswerVerdict::Wrong, "intuitive wrong answer");
+
+    const AnswerKey big{{"2496"}, std::nullopt};
+    check(checkAnswer(big, "2,496") == AnswerVerdict::Correct, "integer with separator");
+    check(checkAnswer(big, "2490") == AnswerVerdict::Close, "near miss on an integer");
+    check(checkAnswer(big, "2596") == AnswerVerdict::Wrong, "arithmetic slip");
+
+    const AnswerKey negative{{"-1/6"}, std::nullopt};
+    check(checkAnswer(negative, "\xE2\x88\x92" "1/6") == AnswerVerdict::Correct, "unicode minus");
+    check(checkAnswer(negative, "-0.167") == AnswerVerdict::Correct, "negative rounded");
 }
 
-void testSequences()
+void testHighlights()
 {
-    qp::Random rng(99);
-    qp::SequenceGenerator gen;
-    std::set<std::string> rules;
-    for (int i = 0; i < 2000; ++i) {
-        const auto p = gen.next(rng);
-        check(p.terms.size() >= 5, "enough terms shown");
-        check(!p.rule.empty(), "rule described");
-        check(std::llabs(p.answer) < 10000000, "answers stay manageable");
-        rules.insert(p.rule.substr(0, 10));
-    }
-    check(rules.size() >= 8, "sequence variety");
-    check(qp::SequenceGenerator::formatTerms({1, 2, 3}) == "1, 2, 3", "formatting");
-}
+    using qp::HighlightSpan;
+    using qp::paintSpan;
+    using Spans = std::vector<HighlightSpan>;
 
-void testMarketMaking()
-{
-    qp::Random rng(5);
-    qp::MarketMakingGame game;
-    qp::MarketMakingSettings settings;
-    game.start(settings, rng);
-    check(std::fabs(game.fairValue() - 35.0) < 1e-9, "prior fair value of five cards is 35");
-    check(game.minimumValue() == 5 && game.maximumValue() == 65, "value bounds");
+    Spans s = paintSpan({}, 5, 10, 0);
+    check(s == Spans{{5, 10, 0}}, "first span");
+    s = paintSpan(s, 10, 14, 0);
+    check(s == Spans{{5, 14, 0}}, "adjacent same colour merges");
+    s = paintSpan(s, 8, 11, 2);
+    check(s == Spans{{5, 8, 0}, {8, 11, 2}, {11, 14, 0}}, "painting splits the span underneath");
+    s = paintSpan(s, 0, 20, 1);
+    check(s == Spans{{0, 20, 1}}, "painting over everything replaces it");
+    s = paintSpan(s, 4, 6, -1);
+    check(s == Spans{{0, 4, 1}, {6, 20, 1}}, "erasing cuts a hole");
+    s = paintSpan(s, 18, 3, -1);
+    check(s == Spans{{0, 3, 1}, {18, 20, 1}}, "reversed range erases too");
+    s = paintSpan(s, 3, 3, 2);
+    check(s == Spans{{0, 3, 1}, {18, 20, 1}}, "empty paint is ignored");
 
-    check(!game.submitQuote(40, 30, rng).accepted, "crossed market rejected");
-    check(!game.submitQuote(30, 40, rng).accepted, "too wide market rejected");
-
-    while (!game.finished()) {
-        const double fv = game.fairValue();
-        const auto r = game.submitQuote(fv - 2, fv + 2, rng);
-        check(r.accepted, "valid quote accepted");
-    }
-    check(game.revealedCards().size() == 5, "all cards revealed");
-    double expectedPnl = game.cash() + game.position() * game.settlementValue();
-    check(std::fabs(game.pnl() - expectedPnl) < 1e-9, "pnl marks to settlement");
-    check(!game.submitQuote(1, 2, rng).accepted, "no quotes after finish");
-
-    // A hopelessly mispriced market is traded against.
-    game.start(settings, rng);
-    const auto r = game.submitQuote(1, 2, rng);
-    check(r.trade.playerQuantity < 0, "counterparty lifts a cheap offer");
-}
-
-void testKelly()
-{
-    qp::KellyBet bet{0.6, 1.0};
-    check(std::fabs(bet.kellyFraction() - 0.2) < 1e-9, "kelly for 60% even money");
-    qp::KellyBet bad{0.4, 1.0};
-    check(bad.kellyFraction() == 0.0, "no bet with negative edge");
-    qp::KellyBet longshot{0.3, 3.0};
-    check(std::fabs(longshot.kellyFraction() - (0.9 - 0.7) / 3.0) < 1e-9, "kelly with odds");
-
-    qp::Random rng(3);
-    qp::KellyGame game;
-    qp::KellySettings settings;
-    settings.rounds = 15;
-    game.start(settings, rng);
-    while (!game.finished())
-        game.placeBet(game.currentBet().kellyFraction(), rng);
-    check(std::fabs(game.bankroll() - game.kellyBankroll()) < 1e-6, "kelly strategy matches benchmark");
-
-    game.start(settings, rng);
-    while (!game.finished())
-        game.placeBet(1.0, rng);
-    check(game.round() <= 15, "all-in game ends");
+    const Spans n = qp::normalizeSpans({{2, 9, 0}, {5, 7, 1}, {-4, 1, 3}, {30, 40, 2}, {8, 8, 1}}, 20);
+    check(n == Spans{{0, 1, 3}, {2, 5, 0}, {5, 7, 1}, {7, 9, 0}}, "normalise clips, orders and resolves overlaps");
 }
 
 } // namespace
@@ -184,10 +157,8 @@ int main()
 {
     testRational();
     testArithmetic();
-    testEightyInEight();
-    testSequences();
-    testMarketMaking();
-    testKelly();
+    testAnswerCheck();
+    testHighlights();
     std::cout << checks - failures << "/" << checks << " checks passed\n";
     return failures == 0 ? 0 : 1;
 }

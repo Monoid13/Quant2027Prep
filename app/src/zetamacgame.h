@@ -5,6 +5,8 @@
 #include "quantcore/arithmetic.hpp"
 
 #include <QString>
+#include <QVariantList>
+#include <QVector>
 
 class ZetamacGame : public TimedGame {
     Q_OBJECT
@@ -27,6 +29,10 @@ class ZetamacGame : public TimedGame {
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
     Q_PROPERTY(QString input READ input WRITE setInput NOTIFY inputChanged)
     Q_PROPERTY(int score READ score NOTIFY scoreChanged)
+    // Per-operation results of the last game: [{ op, name, count, avgSeconds }]
+    Q_PROPERTY(QVariantList breakdown READ breakdown NOTIFY resultsChanged)
+    // The slowest solved problems of the last game: [{ text, answer, seconds }]
+    Q_PROPERTY(QVariantList slowest READ slowest NOTIFY resultsChanged)
 
 public:
     explicit ZetamacGame(QObject* parent = nullptr);
@@ -62,6 +68,8 @@ public:
     QString input() const { return input_; }
     void setInput(const QString& text);
     int score() const { return score_; }
+    QVariantList breakdown() const;
+    QVariantList slowest() const;
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void restoreDefaults();
@@ -73,6 +81,7 @@ signals:
     void inputChanged();
     void scoreChanged();
     void solved();
+    void resultsChanged();
 
 private:
     template <typename T>
@@ -83,6 +92,14 @@ private:
         field = value;
         emit settingsChanged();
     }
+    struct Solved {
+        char op = '+';
+        QString text;
+        long long answer = 0;
+        double seconds = 0.0;
+    };
+
+    void onGameOver() override { emit resultsChanged(); }
     void nextProblem();
     void loadSettings();
     void saveSettings() const;
@@ -90,6 +107,9 @@ private:
     qp::ArithmeticSettings settings_;
     qp::ArithmeticGenerator generator_;
     long long answer_ = 0;
+    char operation_ = '+';
+    double problemShownAt_ = 0.0;
+    QVector<Solved> solvedProblems_;
     QString problem_;
     QString input_;
     int score_ = 0;

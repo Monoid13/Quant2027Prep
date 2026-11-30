@@ -1,6 +1,9 @@
 #include "zetamacgame.h"
 
 #include <QSettings>
+#include <QVariantMap>
+
+#include <algorithm>
 
 ZetamacGame::ZetamacGame(QObject* parent)
     : TimedGame(parent)
@@ -34,6 +37,7 @@ void ZetamacGame::setInput(const QString& text)
     bool ok = false;
     const long long value = input_.toLongLong(&ok);
     if (ok && value == answer_) {
+        solvedProblems_.push_back({operation_, problem_, answer_, elapsedSeconds() - problemShownAt_});
         ++score_;
         emit scoreChanged();
         emit solved();
@@ -62,7 +66,9 @@ void ZetamacGame::start()
     saveSettings();
 
     score_ = 0;
+    solvedProblems_.clear();
     emit scoreChanged();
+    emit resultsChanged();
     beginClock();
     nextProblem();
 }
@@ -79,6 +85,8 @@ void ZetamacGame::nextProblem()
 {
     const qp::ArithmeticProblem p = generator_.next(rng_);
     answer_ = p.answer;
+    operation_ = p.operation;
+    problemShownAt_ = elapsedSeconds();
     problem_ = QString::fromStdString(p.text);
     emit problemChanged();
     input_.clear();
@@ -124,4 +132,54 @@ void ZetamacGame::saveSettings() const
     s.setValue("mulRightMax", settings_.mulRightMax);
     s.setValue("duration", durationSeconds());
     s.endGroup();
+}
+
+QVariantList ZetamacGame::breakdown() const
+{
+    struct Op {
+        char op;
+        bool enabled;
+        const char* symbol;
+        const char* name;
+    };
+    const Op ops[] = {
+        {'+', settings_.addition, "+", "Addition"},
+        {'-', settings_.subtraction, "\u2212", "Subtraction"},
+        {'*', settings_.multiplication, "\u00D7", "Multiplication"},
+        {'/', settings_.division, "\u00F7", "Division"},
+    };
+    QVariantList list;
+    for (const Op& op : ops) {
+        int count = 0;
+        double total = 0.0;
+        for (const Solved& s : solvedProblems_) {
+            if (s.op == op.op) {
+                ++count;
+                total += s.seconds;
+            }
+        }
+        if (!op.enabled && count == 0)
+            continue;
+        list << QVariantMap{
+            {QStringLiteral("op"), QString::fromUtf8(op.symbol)},
+            {QStringLiteral("name"), QString::fromLatin1(op.name)},
+            {QStringLiteral("count"), count},
+            {QStringLiteral("avgSeconds"), count ? total / count : 0.0},
+        };
+    }
+    return list;
+}
+
+QVariantList ZetamacGame::slowest() const
+{
+    QVector<Solved> sorted = solvedProblems_;
+    std::sort(sorted.begin(), sorted.end(), [](const Solved& a, const Solved& b) { return a.seconds > b.seconds; });
+    QVariantList list;
+    for (int i = 0; i < std::min<int>(5, static_cast<int>(sorted.size())); ++i)
+        list << QVariantMap{
+            {QStringLiteral("text"), sorted[i].text},
+            {QStringLiteral("answer"), QString::number(sorted[i].answer)},
+            {QStringLiteral("seconds"), sorted[i].seconds},
+        };
+    return list;
 }

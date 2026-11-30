@@ -11,29 +11,23 @@ QtObject {
     readonly property color accent: "#3DDC97"
     readonly property color accentText: "#04130C"
     readonly property color blue: "#5AA9FF"
-    readonly property color purple: "#B388FF"
     readonly property color orange: "#FFB454"
-    readonly property color pink: "#FF7AB6"
     readonly property color danger: "#FF6B6B"
     readonly property color warning: "#FFC861"
 
+    // Highlighter colours: bright marker backgrounds with dark text, readable on the dark theme.
+    readonly property var highlightColors: ["#F7D354", "#7EE2A8", "#8EC5FF", "#FF9FCB"]
+    readonly property var highlightNames: ["Yellow", "Green", "Blue", "Pink"]
+    readonly property color highlightInk: "#10141C"
+    readonly property color selection: "#3B6EA8"
+
     readonly property int radius: 14
     readonly property int gutter: 16
+    // Content stops growing past this width on tablets, foldables and desktop windows.
+    readonly property int maxContentWidth: 640
 
     function tint(c, alpha) {
         return Qt.rgba(c.r, c.g, c.b, alpha)
-    }
-
-    function money(value) {
-        const sign = value < 0 ? "−" : ""
-        return sign + "$" + Math.abs(value).toFixed(2)
-    }
-
-    function signed(value, digits) {
-        const d = digits === undefined ? 1 : digits
-        if (Math.abs(value) < Math.pow(10, -d) / 2)
-            return (0).toFixed(d)
-        return (value > 0 ? "+" : "−") + Math.abs(value).toFixed(d)
     }
 
     function clock(seconds) {

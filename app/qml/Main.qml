@@ -2,11 +2,18 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QuantPrep
 
 ApplicationWindow {
     id: window
-    width: 420
-    height: 860
+    readonly property bool mobile: DeviceInsets.mobile
+
+    // Phones and tablets always get the whole screen. On desktop, open a phone-shaped window
+    // that fits on the monitor.
+    width: mobile ? Screen.width : 412
+    height: mobile ? Screen.height : Math.max(560, Math.min(880, Screen.desktopAvailableHeight - 64))
+    minimumWidth: mobile ? 0 : 320
+    minimumHeight: mobile ? 0 : 480
     visible: true
     title: "QuantPrep"
     color: Theme.background
@@ -16,6 +23,8 @@ ApplicationWindow {
     Material.primary: Theme.surface
     Material.background: Theme.background
     Material.foreground: Theme.text
+
+    Component.onCompleted: DeviceInsets.attach(window)
 
     function openPage(name, properties) {
         stack.push(Qt.resolvedUrl(name + ".qml"), properties || {})
@@ -40,12 +49,14 @@ ApplicationWindow {
     header: ToolBar {
         Material.background: Theme.background
         Material.elevation: 0
-        implicitHeight: 56
+        // Keep the title clear of the status bar and any notch.
+        implicitHeight: 56 + DeviceInsets.top
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 4
-            anchors.rightMargin: 12
+            anchors.topMargin: DeviceInsets.top
+            anchors.leftMargin: 4 + DeviceInsets.left
+            anchors.rightMargin: 4 + DeviceInsets.right
             spacing: 0
 
             ToolButton {
@@ -62,12 +73,21 @@ ApplicationWindow {
                 font.bold: true
                 elide: Text.ElideRight
             }
+            // Pages can put actions here with `property Component headerActions`.
+            Loader {
+                sourceComponent: stack.currentItem && stack.currentItem.headerActions
+                                 ? stack.currentItem.headerActions : null
+            }
         }
     }
 
     StackView {
         id: stack
         anchors.fill: parent
+        // Keep content above the navigation / gesture bar.
+        anchors.bottomMargin: DeviceInsets.bottom
+        anchors.leftMargin: DeviceInsets.left
+        anchors.rightMargin: DeviceInsets.right
         initialItem: HomePage {}
     }
 }

@@ -9,6 +9,8 @@ Rectangle {
     signal tapped()
 
     Layout.fillWidth: true
+    Layout.fillHeight: true
+    Layout.minimumHeight: 40
     Layout.preferredHeight: 56
     implicitWidth: 80
     radius: 12
@@ -19,7 +21,7 @@ Rectangle {
         anchors.centerIn: parent
         text: key.label
         color: Theme.text
-        font.pixelSize: 24
+        font.pixelSize: Math.max(20, Math.min(30, key.height * 0.42))
         font.bold: !key.emphasised
     }
 

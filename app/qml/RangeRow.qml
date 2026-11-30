@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// "(a to b) op (c to d)" editor for Zetamac operand ranges.
+// "(a – b) op (c – d)" editor for Zetamac operand ranges. Shrinks to fit narrow phones.
 RowLayout {
     id: row
     property string symbol: "+"
@@ -12,10 +12,17 @@ RowLayout {
     property int rightMax: 0
     signal edited(int leftMin, int leftMax, int rightMin, int rightMax)
 
-    spacing: 4
+    Layout.fillWidth: true
+    spacing: 3
 
     component NumberField: TextField {
-        implicitWidth: 52
+        Layout.fillWidth: true
+        Layout.minimumWidth: 40
+        Layout.preferredWidth: 60
+        Layout.maximumWidth: 84
+        // Material 3 text fields pad 16 px on each side, which leaves no room for the digits.
+        leftPadding: 4
+        rightPadding: 4
         horizontalAlignment: Text.AlignHCenter
         inputMethodHints: Qt.ImhDigitsOnly
         validator: IntValidator { bottom: 0; top: 9999 }
@@ -31,13 +38,20 @@ RowLayout {
 
     Label { text: "("; color: Theme.textMuted }
     NumberField { id: lMin; text: row.leftMin }
-    Label { text: "to"; color: Theme.textMuted; font.pixelSize: 12 }
+    Label { text: "–"; color: Theme.textMuted }
     NumberField { id: lMax; text: row.leftMax }
     Label { text: ")"; color: Theme.textMuted }
-    Label { text: row.symbol; color: Theme.accent; font.bold: true; font.pixelSize: 16 }
+    Label {
+        Layout.leftMargin: 2
+        Layout.rightMargin: 2
+        text: row.symbol
+        color: Theme.accent
+        font.bold: true
+        font.pixelSize: 16
+    }
     Label { text: "("; color: Theme.textMuted }
     NumberField { id: rMin; text: row.rightMin }
-    Label { text: "to"; color: Theme.textMuted; font.pixelSize: 12 }
+    Label { text: "–"; color: Theme.textMuted }
     NumberField { id: rMax; text: row.rightMax }
     Label { text: ")"; color: Theme.textMuted }
 }

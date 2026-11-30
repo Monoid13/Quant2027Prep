@@ -9,10 +9,6 @@ set(QUANTPREP_QML_FILES
     qml/Theme.qml
     qml/HomePage.qml
     qml/ZetamacPage.qml
-    qml/EightyInEightPage.qml
-    qml/SequencesPage.qml
-    qml/MarketMakingPage.qml
-    qml/KellyPage.qml
     qml/QuestionBankPage.qml
     qml/QuestionDetailPage.qml
     qml/QuestionEditPage.qml
@@ -25,10 +21,11 @@ set(QUANTPREP_QML_FILES
     qml/StatTile.qml
     qml/SectionCard.qml
     qml/RangeRow.qml
-    qml/PlayingCard.qml
     qml/LineChart.qml
     qml/AccentButton.qml
     qml/ResultHeader.qml
+    qml/HighlightText.qml
+    qml/PageColumn.qml
 )
 
 # Serve every QML file from the module root so the module and the files'
@@ -50,12 +47,9 @@ qt_add_qml_module(QuantPrep
     SOURCES
         src/timedgame.h src/timedgame.cpp
         src/zetamacgame.h src/zetamacgame.cpp
-        src/eightyineightgame.h src/eightyineightgame.cpp
-        src/sequencegame.h src/sequencegame.cpp
-        src/marketmakinggame.h src/marketmakinggame.cpp
-        src/kellygame.h src/kellygame.cpp
         src/statsstore.h src/statsstore.cpp
         src/questionbank.h src/questionbank.cpp
+        src/deviceinsets.h src/deviceinsets.cpp
 )
 
 target_include_directories(QuantPrep PRIVATE src)

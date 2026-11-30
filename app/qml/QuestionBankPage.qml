@@ -9,7 +9,10 @@ Page {
     background: Rectangle { color: Theme.background }
 
     readonly property var difficulties: ["Easy", "Medium", "Hard"]
-    readonly property var statuses: [["", "Any status"], ["new", "Unattempted"], ["solved", "Solved"], ["review", "To review"]]
+    readonly property var statuses: [["", "Any status"], ["new", "Unattempted"], ["solved", "Solved"],
+                                     ["review", "To review"], ["starred", "Starred"],
+                                     ["annotated", "Highlights & notes"]]
+    readonly property real columnWidth: Math.min(width - Theme.gutter * 2, Theme.maxContentWidth)
 
     function open(name, props) {
         page.StackView.view.push(Qt.resolvedUrl(name + ".qml"), props || {})
@@ -22,19 +25,21 @@ Page {
 
     ColumnLayout {
         anchors.fill: parent
+        anchors.topMargin: 4
         spacing: 10
 
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: Theme.gutter
-            Layout.rightMargin: Theme.gutter
+            Layout.maximumWidth: page.columnWidth
+            Layout.alignment: Qt.AlignHCenter
             spacing: 8
             visible: QuestionBank.totalCount > 0
 
             TextField {
                 Layout.fillWidth: true
-                placeholderText: "Search questions, categories, firms, tags"
+                placeholderText: "Search questions, tags, notes"
                 text: QuestionBank.searchText
+                inputMethodHints: Qt.ImhNoPredictiveText
                 onTextEdited: QuestionBank.searchText = text
             }
 
@@ -43,12 +48,15 @@ Page {
                 spacing: 8
                 ComboBox {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     model: ["All categories"].concat(QuestionBank.categories)
                     currentIndex: Math.max(0, QuestionBank.categories.indexOf(QuestionBank.categoryFilter) + 1)
                     onActivated: (index) => QuestionBank.categoryFilter = index === 0 ? "" : QuestionBank.categories[index - 1]
                 }
                 ComboBox {
-                    Layout.preferredWidth: 130
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: 150
                     model: ["Any level"].concat(page.difficulties)
                     currentIndex: Math.max(0, page.difficulties.indexOf(QuestionBank.difficultyFilter) + 1)
                     onActivated: (index) => QuestionBank.difficultyFilter = index === 0 ? "" : page.difficulties[index - 1]
@@ -59,12 +67,15 @@ Page {
                 spacing: 8
                 ComboBox {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     model: page.statuses.map(s => s[1])
                     currentIndex: Math.max(0, page.statuses.findIndex(s => s[0] === QuestionBank.statusFilter))
                     onActivated: (index) => QuestionBank.statusFilter = page.statuses[index][0]
                 }
                 Label {
-                    text: QuestionBank.solvedCount + " / " + QuestionBank.totalCount + " solved"
+                    text: QuestionBank.count === QuestionBank.totalCount
+                          ? QuestionBank.solvedCount + " / " + QuestionBank.totalCount + " solved"
+                          : QuestionBank.count + " of " + QuestionBank.totalCount
                     color: Theme.textMuted
                 }
             }
@@ -72,8 +83,8 @@ Page {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: Theme.gutter
-            Layout.rightMargin: Theme.gutter
+            Layout.maximumWidth: page.columnWidth
+            Layout.alignment: Qt.AlignHCenter
             spacing: 8
             AccentButton {
                 visible: QuestionBank.totalCount > 0
@@ -104,17 +115,20 @@ Page {
             visible: QuestionBank.totalCount > 0
             header: Item { height: 2 }
             footer: Item { height: Theme.gutter }
+            ScrollIndicator.vertical: ScrollIndicator {}
 
             delegate: Rectangle {
                 required property string questionId
                 required property string question
                 required property string category
                 required property string difficulty
-                required property string source
                 required property string status
+                required property bool starred
+                required property int highlightCount
+                required property bool hasNote
 
-                x: Theme.gutter
-                width: ListView.view.width - Theme.gutter * 2
+                width: page.columnWidth
+                x: (ListView.view.width - width) / 2
                 implicitHeight: body.implicitHeight + 24
                 radius: 12
                 color: area.pressed ? Theme.surfaceHigh : Theme.surface
@@ -136,16 +150,29 @@ Page {
                         font.pixelSize: 15
                     }
                     RowLayout {
+                        Layout.fillWidth: true
                         spacing: 8
                         Label { text: category; color: Theme.warning; font.pixelSize: 12; font.bold: true }
                         Label { visible: difficulty !== ""; text: "· " + difficulty; color: Theme.textMuted; font.pixelSize: 12 }
-                        Label { visible: source !== ""; text: "· " + source; color: Theme.textMuted; font.pixelSize: 12 }
                         Item { Layout.fillWidth: true }
                         Label {
-                            visible: status !== ""
-                            text: status === "solved" ? "✓ Solved" : "↻ Review"
-                            color: status === "solved" ? Theme.accent : Theme.orange
+                            visible: highlightCount > 0 || hasNote
+                            text: (highlightCount > 0 ? "✎ " + highlightCount : "") + (hasNote ? (highlightCount > 0 ? "  " : "") + "✍" : "")
+                            color: Theme.blue
                             font.pixelSize: 12
+                        }
+                        Label {
+                            visible: starred
+                            text: "★"
+                            color: Theme.warning
+                            font.pixelSize: 13
+                        }
+                        Label {
+                            visible: status !== ""
+                            text: status === "solved" ? "✓" : "↻"
+                            color: status === "solved" ? Theme.accent : Theme.orange
+                            font.pixelSize: 13
+                            font.bold: true
                         }
                     }
                 }
@@ -156,53 +183,37 @@ Page {
                 }
             }
 
-            Label {
+            ColumnLayout {
                 anchors.centerIn: parent
                 visible: QuestionBank.count === 0
-                text: "No questions match these filters."
-                color: Theme.textMuted
+                spacing: 8
+                Label {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: "No questions match these filters."
+                    color: Theme.textMuted
+                }
+                AccentButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    outlined: true
+                    text: "Clear filters"
+                    onClicked: QuestionBank.clearFilters()
+                }
             }
         }
 
         // Empty bank
-        Flickable {
+        PageColumn {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: QuestionBank.totalCount === 0
-            contentHeight: empty.implicitHeight + 32
-            clip: true
 
-            ColumnLayout {
-                id: empty
-                x: Theme.gutter
-                width: parent.width - Theme.gutter * 2
-                spacing: 12
-
-                SectionCard {
-                    title: "Your bank is empty"
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: Theme.textMuted
-                        text: "Add questions one at a time with “+ Add”, paste a JSON list with "
-                              + "“Import”, or ship them with the app by filling in "
-                              + "app/data/questions.json before building."
-                    }
-                }
-                SectionCard {
-                    title: "JSON format"
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WrapAnywhere
-                        font.family: "monospace"
-                        font.pixelSize: 12
-                        color: Theme.text
-                        text: '{\n  "questions": [\n    {\n      "category": "Probability",\n'
-                              + '      "difficulty": "Medium",\n      "source": "Jane Street",\n'
-                              + '      "question": "E[rolls until a 6]?",\n'
-                              + '      "answer": "6",\n      "solution": "Geometric, p = 1/6.",\n'
-                              + '      "tags": ["dice", "expectation"]\n    }\n  ]\n}'
-                    }
+            SectionCard {
+                title: "Your bank is empty"
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: Theme.textMuted
+                    text: "Add questions one at a time with “+ Add” or paste a JSON list with “Import”."
                 }
             }
         }
