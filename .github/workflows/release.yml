@@ -1,0 +1,106 @@
+name: Android release
+
+# Push a tag such as v1.0.0 to build the Android APK and publish it on the Releases page.
+# Pushes to other branches just build the APK and keep it as a workflow artifact.
+on:
+  push:
+    tags: ["v*"]
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  QT_VERSION: "6.8.3"
+  NDK_VERSION: "26.1.10909125"
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android NDK and platform
+        run: |
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;${NDK_VERSION}" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Install Qt
+        run: |
+          pip install "aqtinstall==3.2.*"
+          aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -O "$HOME/Qt"
+          aqt install-qt linux android "$QT_VERSION" android_arm64_v8a -O "$HOME/Qt"
+          echo "QT_HOST=$HOME/Qt/$QT_VERSION/gcc_64" >> "$GITHUB_ENV"
+          echo "QT_ANDROID=$HOME/Qt/$QT_VERSION/android_arm64_v8a" >> "$GITHUB_ENV"
+
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "APP_VERSION=0.0.0-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          fi
+
+      # Signs with the keystore in the ANDROID_KEYSTORE_BASE64 secret when it is set, so updates install over
+      # earlier versions. Without it, a throwaway key is generated: the APK installs, but each release then
+      # has to be uninstalled before installing the next one.
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "QT_ANDROID_KEYSTORE_ALIAS=${KEY_ALIAS:-quantprep}" >> "$GITHUB_ENV"
+            echo "QT_ANDROID_KEYSTORE_STORE_PASS=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "QT_ANDROID_KEYSTORE_KEY_PASS=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          else
+            PASS=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/release.keystore" -alias quantprep -keyalg RSA \
+              -keysize 2048 -validity 10000 -storepass "$PASS" -keypass "$PASS" -dname "CN=QuantPrep"
+            echo "::add-mask::$PASS"
+            echo "QT_ANDROID_KEYSTORE_ALIAS=quantprep" >> "$GITHUB_ENV"
+            echo "QT_ANDROID_KEYSTORE_STORE_PASS=$PASS" >> "$GITHUB_ENV"
+            echo "QT_ANDROID_KEYSTORE_KEY_PASS=$PASS" >> "$GITHUB_ENV"
+          fi
+          echo "QT_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        run: |
+          "$QT_ANDROID/bin/qt-cmake" -S . -B build-android \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DQT_HOST_PATH="$QT_HOST" \
+            -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
+            -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+            -DQT_ANDROID_SIGN_APK=ON \
+            -DQUANTPREP_VERSION_CODE=${{ github.run_number }}
+          cmake --build build-android --target apk -j"$(nproc)"
+          APK=$(find build-android -name '*.apk' -path '*release*' ! -name '*unsigned*' | head -n1)
+          test -n "$APK"
+          cp "$APK" "QuantPrep-${APP_VERSION}-android-arm64.apk"
+          ls -l QuantPrep-*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuantPrep-android
+          path: QuantPrep-*.apk
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: QuantPrep-*.apk
+          generate_release_notes: true
+          body: |
+            Android build of QuantPrep: Zetamac arithmetic drills and a quant interview question bank.
+
+            **Install:** download `QuantPrep-*-android-arm64.apk` on your phone, open it and allow installing from
+            this source when Android asks. Works on 64-bit ARM phones (almost all phones from the last several years).

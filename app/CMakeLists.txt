@@ -2,6 +2,9 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
 
 qt_standard_project_setup()
 
+# Android needs a version code that grows with every release; CI passes its run number.
+set(QUANTPREP_VERSION_CODE 1 CACHE STRING "Android versionCode")
+
 qt_add_executable(QuantPrep src/main.cpp)
 
 set(QUANTPREP_QML_FILES
@@ -73,7 +76,7 @@ set_target_properties(QuantPrep PROPERTIES
     WIN32_EXECUTABLE TRUE
     QT_ANDROID_PACKAGE_NAME io.github.quantprep
     QT_ANDROID_VERSION_NAME ${PROJECT_VERSION}
-    QT_ANDROID_VERSION_CODE 1
+    QT_ANDROID_VERSION_CODE ${QUANTPREP_VERSION_CODE}
 )
 
 if(MSVC)
