@@ -98,7 +98,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: QuantPrep-*.apk
-          generate_release_notes: true
           body: |
             Android build of QuantPrep: Zetamac arithmetic drills and a quant interview question bank.
 

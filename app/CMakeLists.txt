@@ -83,8 +83,11 @@ if(MSVC)
     target_compile_options(QuantPrep PRIVATE /utf-8)
 endif()
 
-include(GNUInstallDirs)
-install(TARGETS QuantPrep
-    BUNDLE DESTINATION .
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-)
+# Android packages the app with the apk target instead (there it is a shared library).
+if(NOT ANDROID)
+    include(GNUInstallDirs)
+    install(TARGETS QuantPrep
+        BUNDLE DESTINATION .
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+endif()
