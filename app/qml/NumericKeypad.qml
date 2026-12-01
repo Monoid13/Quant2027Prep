@@ -11,7 +11,8 @@ GridLayout {
     columnSpacing: 8
 
     Repeater {
-        model: ["7", "8", "9", "4", "5", "6", "1", "2", "3"]
+        // Phone layout: 1 2 3 on top, 7 8 9 at the bottom.
+        model: ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
         KeypadButton {
             label: modelData
             onTapped: pad.keyTapped(modelData)

@@ -17,6 +17,8 @@ ApplicationWindow {
     visible: true
     title: "QuantPrep"
     color: Theme.background
+    // The bundled font (see main.cpp) has every symbol the app draws; controls inherit it.
+    font.family: "DejaVu Sans"
 
     Material.theme: Material.Dark
     Material.accent: Theme.accent

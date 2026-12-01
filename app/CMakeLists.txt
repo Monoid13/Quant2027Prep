@@ -60,7 +60,11 @@ qt_add_qml_module(QuantPrep
     # Keep the module directory from clashing with the executable of the same name.
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml/QuantPrep
     QML_FILES ${QUANTPREP_QML_FILES}
-    RESOURCES data/questions.json icons/icon.png
+    RESOURCES
+        data/questions.json
+        icons/icon.png
+        fonts/DejaVuSans.ttf
+        fonts/DejaVuSans-Bold.ttf
     SOURCES
         src/timedgame.h src/timedgame.cpp
         src/zetamacgame.h src/zetamacgame.cpp

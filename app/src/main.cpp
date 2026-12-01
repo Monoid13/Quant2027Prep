@@ -1,3 +1,5 @@
+#include <QFont>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -11,6 +13,15 @@ int main(int argc, char* argv[])
     QGuiApplication::setApplicationName(QStringLiteral("QuantPrep"));
     QGuiApplication::setApplicationVersion(QStringLiteral(QUANTPREP_VERSION));
     QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/QuantPrep/icons/icon.png")));
+
+    // Bundle the font so symbols (card suits, ⌫, ★, ✎ ...) render on every phone. Android's default
+    // fonts lack many of them and would show empty boxes.
+    for (const char* file : {"DejaVuSans.ttf", "DejaVuSans-Bold.ttf"})
+        QFontDatabase::addApplicationFont(QStringLiteral(":/qt/qml/QuantPrep/fonts/") + QLatin1String(file));
+    const QString family = QStringLiteral("DejaVu Sans");
+    QGuiApplication::setFont(QFont(family));
+    for (const char* other : {"Roboto", "sans-serif", "Noto Sans"})
+        QFont::insertSubstitution(QLatin1String(other), family);
 
     QQuickStyle::setStyle(QStringLiteral("Material"));
 
