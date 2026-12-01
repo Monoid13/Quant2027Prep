@@ -107,7 +107,7 @@ jobs:
   # Unsigned iPhone build. Apple requires every app to be signed before it runs on a device, so the zip holds an
   # unsigned .ipa for a sideloading tool (Sideloadly, AltStore) that signs it with your own Apple ID.
   ios:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
