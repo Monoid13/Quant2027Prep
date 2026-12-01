@@ -78,8 +78,8 @@ Page {
             tint: Theme.warning
             subtitle: QuestionBank.totalCount === 0
                       ? "Empty. Add your own brainteasers, probability and interview questions."
-                      : QuestionBank.totalCount + " questions on probability, expected value, brainteasers, "
-                        + "statistics, sequences and markets. Highlight, take notes, star favourites."
+                      : QuestionBank.totalCount + (QuestionBank.totalCount === 1 ? " question" : " questions")
+                        + ". Highlight, take notes, star favourites."
             stat: QuestionBank.totalCount === 0 ? ""
                   : QuestionBank.solvedCount + " solved  ·  " + QuestionBank.reviewCount + " to review  ·  "
                     + QuestionBank.starredCount + " starred"

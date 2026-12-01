@@ -110,10 +110,15 @@ void QuestionBank::reload()
     loadProgress();
 
     QFile bundled(kBundledPath);
+    QSet<QString> bundledIds;
     if (bundled.open(QIODevice::ReadOnly))
-        for (const QuestionItem& q : parseQuestions(bundled.readAll(), false, nullptr))
+        for (const QuestionItem& q : parseQuestions(bundled.readAll(), false, nullptr)) {
+            bundledIds.insert(q.id);
             if (!deleted_.contains(q.id))
                 items_.push_back(q);
+        }
+    // Forget deletions of built-in questions that no longer ship with the app.
+    deleted_.intersect(bundledIds);
 
     QFile user(storagePath());
     if (user.open(QIODevice::ReadOnly)) {

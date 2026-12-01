@@ -9,9 +9,8 @@ It runs on Android and iOS, and on desktop for development.
 with configurable operand ranges and duration. There is no submit button: the next problem appears as soon as you
 type the right answer. Results show your average time per operation and your slowest problems.
 
-**Question Bank.** 163 bundled interview questions across probability, expected value, combinatorics,
-statistics, brainteasers, mental maths, sequences and markets & trading, each with an answer, a hint and a worked
-solution. You can also add or import your own.
+**Question Bank.** Your own interview questions, with answers, hints and worked solutions. It starts empty: add
+questions on the device, import them as JSON, or bundle them in `app/data/questions.json`.
 
 - **Highlighting.** Long-press a word and drag to select, then pick a colour (or Copy). Tap a highlight to recolour or
   remove it. Tap ✎ for the highlighter pen: drag straight across the text to paint, or choose Erase. Works with touch
