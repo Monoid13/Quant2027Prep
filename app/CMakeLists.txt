@@ -106,6 +106,15 @@ if(MSVC)
     target_compile_options(QuantPrep PRIVATE /utf-8)
 endif()
 
+if(IOS)
+    # App icon (gold 13 on blue) as an Xcode asset catalog; see tools/make_icon.py.
+    target_sources(QuantPrep PRIVATE ios/Assets.xcassets)
+    set_source_files_properties(ios/Assets.xcassets PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(QuantPrep PROPERTIES
+        XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+endif()
+
 # Android packages the app with the apk target instead (there it is a shared library).
 if(NOT ANDROID)
     include(GNUInstallDirs)

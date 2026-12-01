@@ -1,7 +1,8 @@
 """Generates the QuantPrep app icon: a gold "13" on a blue background.
 
 Usage: python3 tools/make_icon.py /path/to/DejaVuSans-Bold.ttf
-Writes Android launcher icons (legacy, round and adaptive) under app/android/res and app/icons/icon.png.
+Writes Android launcher icons (legacy, round and adaptive) under app/android/res, the iOS icon under
+app/ios/Assets.xcassets and the desktop icon app/icons/icon.png.
 """
 import os
 import sys
@@ -112,4 +113,9 @@ for name, scale in densities.items():
     save(blue_background(fg), "app", "android", "res", f"mipmap-{name}", "ic_launcher_background.png")
 
 save(full_icon(512), "app", "icons", "icon.png")
+
+# iOS: one opaque, square 1024px icon; iOS rounds the corners itself.
+ios = blue_background(1024).convert("RGBA")
+ios.alpha_composite(gold_text_layer(1024, 0.42))
+save(ios.convert("RGB"), "app", "ios", "Assets.xcassets", "AppIcon.appiconset", "icon-1024.png")
 print("icons written")
