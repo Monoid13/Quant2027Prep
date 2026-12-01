@@ -60,7 +60,7 @@ qt_add_qml_module(QuantPrep
     # Keep the module directory from clashing with the executable of the same name.
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml/QuantPrep
     QML_FILES ${QUANTPREP_QML_FILES}
-    RESOURCES data/questions.json
+    RESOURCES data/questions.json icons/icon.png
     SOURCES
         src/timedgame.h src/timedgame.cpp
         src/zetamacgame.h src/zetamacgame.cpp
@@ -95,6 +95,7 @@ set_target_properties(QuantPrep PROPERTIES
     QT_ANDROID_PACKAGE_NAME io.github.quantprep
     QT_ANDROID_VERSION_NAME ${PROJECT_VERSION}
     QT_ANDROID_VERSION_CODE ${QUANTPREP_VERSION_CODE}
+    QT_ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android
 )
 
 if(MSVC)

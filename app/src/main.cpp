@@ -1,4 +1,5 @@
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QUrl>
@@ -9,6 +10,7 @@ int main(int argc, char* argv[])
     QGuiApplication::setOrganizationName(QStringLiteral("QuantPrep"));
     QGuiApplication::setApplicationName(QStringLiteral("QuantPrep"));
     QGuiApplication::setApplicationVersion(QStringLiteral(QUANTPREP_VERSION));
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/QuantPrep/icons/icon.png")));
 
     QQuickStyle::setStyle(QStringLiteral("Material"));
 
