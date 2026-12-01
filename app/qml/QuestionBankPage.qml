@@ -23,6 +23,26 @@ Page {
             open("QuestionDetailPage", { questionId: id })
     }
 
+    Dialog {
+        id: confirmDelete
+        property string questionId: ""
+        property string preview: ""
+        anchors.centerIn: parent
+
+        modal: true
+        title: "Delete question?"
+        standardButtons: Dialog.Cancel | Dialog.Ok
+        onAccepted: QuestionBank.removeQuestion(questionId)
+        Label {
+            width: Math.min(page.width - 96, 300)
+            wrapMode: Text.WordWrap
+            maximumLineCount: 4
+            elide: Text.ElideRight
+            color: Theme.textMuted
+            text: confirmDelete.preview
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.topMargin: 4
@@ -112,9 +132,21 @@ Page {
             clip: true
             spacing: 8
             model: QuestionBank
-            visible: QuestionBank.totalCount > 0
+            visible: QuestionBank.totalCount > 0 || QuestionBank.deletedCount > 0
             header: Item { height: 2 }
-            footer: Item { height: Theme.gutter }
+            footer: Item {
+                width: ListView.view.width
+                height: restore.visible ? restore.implicitHeight + Theme.gutter * 2 : Theme.gutter
+                AccentButton {
+                    id: restore
+                    visible: QuestionBank.deletedCount > 0
+                    anchors.centerIn: parent
+                    width: page.columnWidth
+                    outlined: true
+                    text: "Restore deleted questions (" + QuestionBank.deletedCount + ")"
+                    onClicked: QuestionBank.restoreDeleted()
+                }
+            }
             ScrollIndicator.vertical: ScrollIndicator {}
 
             delegate: Rectangle {
@@ -180,6 +212,11 @@ Page {
                     id: area
                     anchors.fill: parent
                     onClicked: page.openQuestion(questionId)
+                    onPressAndHold: {
+                        confirmDelete.questionId = questionId
+                        confirmDelete.preview = question
+                        confirmDelete.open()
+                    }
                 }
             }
 
@@ -189,7 +226,7 @@ Page {
                 spacing: 8
                 Label {
                     Layout.alignment: Qt.AlignHCenter
-                    text: "No questions match these filters."
+                    text: QuestionBank.totalCount === 0 ? "No questions." : "No questions match these filters."
                     color: Theme.textMuted
                 }
                 AccentButton {
@@ -205,7 +242,7 @@ Page {
         PageColumn {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: QuestionBank.totalCount === 0
+            visible: QuestionBank.totalCount === 0 && QuestionBank.deletedCount === 0
 
             SectionCard {
                 title: "Your bank is empty"

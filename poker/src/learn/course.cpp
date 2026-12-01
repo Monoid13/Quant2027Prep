@@ -88,7 +88,7 @@ std::vector<Chapter> build() {
                    P("After the flop, the player closest to the left of the button acts first and the button acts last. Acting last is called being in position. It is one of the biggest advantages in poker: you see what everyone else does before you decide."),
                    R("UTG / LJ|Early position: act first before the flop. Many players still act behind you, so play only strong hands.\nHJ / CO|Middle and late position: you can open more hands.\nBTN|The button: acts last on every street after the flop. The best seat - play the most hands here.\nSB / BB|The blinds: already have chips in, but act first after the flop, which makes them hard seats to play."),
                    E("Why it matters", "With a medium hand out of position you often have to guess. In position you can check behind to see a free card, bet when your opponent shows weakness, or fold cheaply when they show strength."),
-                   T("Rule of thumb", "The closer you sit to the button, the more hands you can play. The Ranges tab shows exactly which hands to open from each seat."),
+                   T("Rule of thumb", "The closer you sit to the button, the more hands you can play. The Opening ranges screen in Hold'em Lab shows exactly which hands to open from each seat."),
                }});
 
   c.push_back({"starting", "6. Starting hands", "Which two-card hands to play, and how to enter the pot.",

@@ -6,6 +6,7 @@ AbstractButton {
     id: control
     property color fill: Theme.accent
     property color textColor: Theme.accentText
+    property color outlineTextColor: Theme.text
     property bool outlined: false
 
     implicitHeight: 52
@@ -27,7 +28,7 @@ AbstractButton {
         id: label
         text: control.text
         font: control.font
-        color: control.outlined ? Theme.text : (control.enabled ? control.textColor : Theme.textMuted)
+        color: control.outlined ? control.outlineTextColor : (control.enabled ? control.textColor : Theme.textMuted)
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight

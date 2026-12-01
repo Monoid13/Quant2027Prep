@@ -22,6 +22,20 @@ solution. You can also add or import your own.
 - **Filters.** Search by text, tags or your notes, and filter by category, difficulty, status, starred, or
   questions with highlights and notes.
 
+**Hold'em Lab (poker).** No-limit Texas Hold'em against bots with distinct styles (shark, tight-aggressive,
+loose-aggressive, nit, calling station, maniac, weak-tight) that bluff, tilt and adapt to how you play. Bots only
+use public information.
+
+- **Coach:** suggests a move with plain-language reasons, shows your chance to win against the equity you need,
+  and grades every decision (best, good, inaccuracy, mistake, blunder) with its estimated cost in big blinds.
+- **Cash games or tournaments** with rising blinds, 1 to 8 opponents, adjustable stacks and speed.
+- **Drills:** preflop decisions, equity estimates, pot odds, counting outs and reading showdowns.
+- **Learn:** a beginner's course from the rules to strategy, plus opening-range charts for every seat.
+- **Stats:** win rate, coach grades, your most common leaks, results by position, and a replay of every hand
+  with the coach's notes.
+
+The poker engine comes from the Hold'em Lab project and lives in `poker/` as a plain C++17 library.
+
 **Progress.** Zetamac personal bests, averages and score history, plus question-bank progress by category.
 
 ## Screen sizes
@@ -38,11 +52,13 @@ The layout adapts to the device:
 ## Project layout
 
 ```
+poker/           Hold'em engine: table, hand evaluator, equity, bots, coach, drills, course (no Qt dependency)
 core/            Portable C++17 logic (no Qt dependency)
   include/quantcore/   arithmetic (Zetamac), rational, answer_check, highlights
 tests/           Unit tests for the engines (CTest)
 app/
-  src/           Qt controllers exposed to QML (ZetamacGame, QuestionBank, StatsStore, DeviceInsets)
+  src/           Qt controllers exposed to QML (ZetamacGame, QuestionBank, StatsStore, DeviceInsets,
+                 PokerData, PokerGame, PokerDrill)
   qml/           User interface
   data/questions.json  Bundled question bank
 ```
@@ -134,8 +150,15 @@ spellings that also count, and `value` gives a number for answers with no exact 
 `"answer": "e", "value": 2.718281828`). Text answers are compared case-insensitively. Questions without an `answer`
 just show their solution. Difficulty filters expect `Easy`, `Medium` or `Hard`.
 
+## Deleting questions
+
+Open a question and tap **Delete question**, or long-press it in the list. Built-in questions you delete are
+hidden rather than removed from the app, and **Restore deleted questions** at the bottom of the list brings them
+back.
+
 ## Data storage
 
 Scores (`stats.json`), user questions (`questions.json`) and per-question progress, stars, notes and highlights
 (`progress.json`) are stored in the platform's app data directory. Highlights store the text they cover, so they
-are moved or dropped correctly if a question's wording changes. Game settings are stored with `QSettings`.
+are moved or dropped correctly if a question's wording changes. Poker settings, progress, hand history and
+opponent reads are stored under `poker/` in the same folder. Game settings are stored with `QSettings`.

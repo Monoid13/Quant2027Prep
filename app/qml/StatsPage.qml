@@ -13,7 +13,7 @@ Page {
     Dialog {
         id: confirmReset
         anchors.centerIn: parent
-        width: Math.min(parent.width - 32, 360)
+
         modal: true
         title: "Reset statistics?"
         standardButtons: Dialog.Cancel | Dialog.Reset
@@ -23,7 +23,7 @@ Page {
             close()
         }
         Label {
-            width: parent.width
+            width: Math.min(page.width - 96, 300)
             wrapMode: Text.WordWrap
             text: "Zetamac scores and solved / review marks will be erased. "
                   + "Stars, notes and highlights are kept."

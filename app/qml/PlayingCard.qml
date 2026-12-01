@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QuantPrep
 
 // A playing card from a code such as "As" or "Td". "??" or "?" draws the back of a card.
 Rectangle {

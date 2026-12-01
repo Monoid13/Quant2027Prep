@@ -3,6 +3,7 @@
 #include "bots/profiles.hpp"
 #include "coach/coach.hpp"
 #include "core/cards.hpp"
+#include "core/ranges.hpp"
 #include "learn/course.hpp"
 #include "train/drills.hpp"
 
@@ -252,6 +253,37 @@ QVariantList PokerData::course() const
                            {"read", progress.learnRead.count(ch.key) > 0}, {"blocks", blocks}};
     }
     return out;
+}
+
+QVariantList PokerData::drills() const
+{
+    QVariantList out;
+    for (int k = 0; k < static_cast<int>(hl::DrillKind::Count); ++k) {
+        const hl::DrillInfo& info = hl::drillInfo(static_cast<hl::DrillKind>(k));
+        out << QVariantMap{{"key", str(info.key)}, {"title", str(info.title)}, {"desc", str(info.desc)}};
+    }
+    return out;
+}
+
+QVariantMap PokerData::rangeChart(const QString& position) const
+{
+    QStringList positions;
+    for (const auto& p : hl::rfiPositions())
+        positions << str(p);
+    const std::string key = position.isEmpty() && !positions.isEmpty() ? positions.front().toStdString() : position.toStdString();
+    const hl::ClassSet* set = hl::rfiSet(key);
+    QVariantList cells;
+    for (const hl::HandClass& c : hl::R().classes) {
+        const char* type = c.type == hl::ClassType::Pair ? "pair" : c.type == hl::ClassType::Suited ? "suited" : "offsuit";
+        cells << QVariantMap{{"name", str(c.name)}, {"row", c.row}, {"col", c.col}, {"type", QString::fromLatin1(type)},
+                             {"open", set ? bool(set->test(c.index)) : false}};
+    }
+    std::sort(cells.begin(), cells.end(), [](const QVariant& a, const QVariant& b) {
+        const QVariantMap x = a.toMap(), y = b.toMap();
+        return x["row"].toInt() * 13 + x["col"].toInt() < y["row"].toInt() * 13 + y["col"].toInt();
+    });
+    return {{"positions", positions}, {"position", str(key)}, {"cells", cells},
+            {"width", hl::rfiWidth(key)}, {"text", str(hl::rfiChartText(key))}};
 }
 
 void PokerData::markChapterRead(const QString& key)

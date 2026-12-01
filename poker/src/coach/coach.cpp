@@ -26,7 +26,7 @@ double gradeScore(GradeLevel g) {
 
 const std::vector<LeakTag>& leakTags() {
   static const std::vector<LeakTag> t = {
-      {"preflop-too-loose", "Playing too many hands preflop", "Tighten up, especially out of position. The Ranges screen shows opening charts by position."},
+      {"preflop-too-loose", "Playing too many hands preflop", "Tighten up, especially out of position. The Opening ranges screen shows which hands to open from each seat."},
       {"preflop-too-tight", "Folding playable hands preflop", "You pass up profitable opens and defends. Late position and the big blind can play much wider."},
       {"open-limp", "Open-limping", "Entering the pot with a call forfeits the initiative. Raise or fold when first in."},
       {"passive-preflop", "Flatting hands that should 3-bet", "Premium hands make more money as a 3-bet; build the pot when you are ahead."},

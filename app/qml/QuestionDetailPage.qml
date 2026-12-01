@@ -100,6 +100,7 @@ Page {
     Dialog {
         id: confirmDelete
         anchors.centerIn: parent
+
         modal: true
         title: "Delete question?"
         standardButtons: Dialog.Cancel | Dialog.Ok
@@ -107,7 +108,14 @@ Page {
             if (QuestionBank.removeQuestion(page.questionId))
                 page.StackView.view.pop()
         }
-        Label { text: "This cannot be undone." }
+        Label {
+            width: Math.min(page.width - 96, 300)
+            wrapMode: Text.WordWrap
+            text: page.q.userAdded === true
+                  ? "Your notes and highlights for it are deleted too. This cannot be undone."
+                  : "Your notes and highlights for it are deleted too. Built-in questions can be "
+                    + "brought back with “Restore deleted questions” in the Question Bank."
+        }
     }
 
     PageColumn {
@@ -322,9 +330,10 @@ Page {
 
         RowLayout {
             Layout.fillWidth: true
-            visible: page.q.userAdded === true
+            visible: page.exists
             spacing: 8
             AccentButton {
+                visible: page.q.userAdded === true
                 outlined: true
                 text: "Edit"
                 onClicked: page.StackView.view.push(Qt.resolvedUrl("QuestionEditPage.qml"),
@@ -332,7 +341,8 @@ Page {
             }
             AccentButton {
                 outlined: true
-                text: "Delete"
+                text: "Delete question"
+                outlineTextColor: Theme.danger
                 onClicked: confirmDelete.open()
             }
         }

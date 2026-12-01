@@ -1,4 +1,5 @@
 import QtQuick
+import QuantPrep
 
 // A row of playing cards, e.g. hole cards or a board. Empty slots up to `slots` are drawn as outlines.
 Row {

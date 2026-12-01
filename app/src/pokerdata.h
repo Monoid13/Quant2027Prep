@@ -40,6 +40,9 @@ public:
     // A recorded hand with its action log and the coach's notes on each of your decisions.
     Q_INVOKABLE QVariantMap handRecord(int index) const;
     Q_INVOKABLE QVariantList course() const;
+    Q_INVOKABLE QVariantList drills() const;
+    // Raise-first-in chart for one position: { positions[], cells[169] {name, open, type}, width, text }
+    Q_INVOKABLE QVariantMap rangeChart(const QString& position) const;
     Q_INVOKABLE void markChapterRead(const QString& key);
     Q_INVOKABLE void resetProgress();
 

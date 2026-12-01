@@ -29,6 +29,20 @@ set(QUANTPREP_QML_FILES
     qml/ResultHeader.qml
     qml/HighlightText.qml
     qml/PageColumn.qml
+    qml/PlayingCard.qml
+    qml/CardRow.qml
+    qml/PokerHomePage.qml
+    qml/PokerTablePage.qml
+    qml/PokerSeat.qml
+    qml/PokerActionButton.qml
+    qml/PokerDrillsPage.qml
+    qml/PokerDrillPage.qml
+    qml/PokerLearnPage.qml
+    qml/PokerChapterPage.qml
+    qml/PokerStatsPage.qml
+    qml/PokerHandPage.qml
+    qml/PokerSettingsPage.qml
+    qml/PokerRangesPage.qml
 )
 
 # Serve every QML file from the module root so the module and the files'

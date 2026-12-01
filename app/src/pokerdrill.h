@@ -33,7 +33,6 @@ public:
     QVariantMap question() const { return question_; }
     QVariantMap result() const { return result_; }
 
-    Q_INVOKABLE static QVariantList drills();
     Q_INVOKABLE void next();
     // Preflop: choice index (0 fold, 1 call, 2 raise). Equity: percent 0-100. Pot odds: the option's
     // percent. Outs: the count. Showdown: player index, or -1 for a split pot.

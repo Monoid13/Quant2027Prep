@@ -26,16 +26,6 @@ PokerDrill::PokerDrill(QObject* parent)
 
 PokerDrill::~PokerDrill() = default;
 
-QVariantList PokerDrill::drills()
-{
-    QVariantList out;
-    for (int k = 0; k < static_cast<int>(hl::DrillKind::Count); ++k) {
-        const hl::DrillInfo& info = hl::drillInfo(static_cast<hl::DrillKind>(k));
-        out << QVariantMap{{"key", str(info.key)}, {"title", str(info.title)}, {"desc", str(info.desc)}};
-    }
-    return out;
-}
-
 void PokerDrill::setKind(const QString& kind)
 {
     if (kind == kind_)

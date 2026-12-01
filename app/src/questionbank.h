@@ -2,6 +2,7 @@
 
 #include <QAbstractListModel>
 #include <QHash>
+#include <QSet>
 #include <QJsonObject>
 #include <QStringList>
 #include <QVariantList>
@@ -58,6 +59,8 @@ class QuestionBank : public QAbstractListModel {
     Q_PROPERTY(int starredCount READ starredCount NOTIFY progressChanged)
     Q_PROPERTY(int annotatedCount READ annotatedCount NOTIFY progressChanged)
     Q_PROPERTY(QStringList categories READ categories NOTIFY countChanged)
+    // Bundled questions the user has deleted; restoreDeleted() brings them back.
+    Q_PROPERTY(int deletedCount READ deletedCount NOTIFY countChanged)
     Q_PROPERTY(QString searchText READ searchText WRITE setSearchText NOTIFY filterChanged)
     Q_PROPERTY(QString categoryFilter READ categoryFilter WRITE setCategoryFilter NOTIFY filterChanged)
     Q_PROPERTY(QString difficultyFilter READ difficultyFilter WRITE setDifficultyFilter NOTIFY filterChanged)
@@ -90,6 +93,7 @@ public:
 
     int count() const { return static_cast<int>(visible_.size()); }
     int totalCount() const { return static_cast<int>(items_.size()); }
+    int deletedCount() const { return static_cast<int>(deleted_.size()); }
     int revision() const { return revision_; }
     int solvedCount() const;
     int reviewCount() const;
@@ -116,7 +120,9 @@ public:
     // Returns an empty string on success, otherwise a validation message.
     Q_INVOKABLE QString addQuestion(const QVariantMap& fields);
     Q_INVOKABLE QString updateQuestion(const QString& id, const QVariantMap& fields);
+    // Deletes any question, with its notes and highlights.
     Q_INVOKABLE bool removeQuestion(const QString& id);
+    Q_INVOKABLE void restoreDeleted();
     Q_INVOKABLE QString importJson(const QString& json);
     Q_INVOKABLE QString exportJson(bool userOnly = true) const;
     Q_INVOKABLE void copyToClipboard(const QString& text) const;
@@ -171,6 +177,7 @@ private:
     QVector<QuestionItem> items_;
     QVector<int> visible_;
     QHash<QString, QuestionRecord> records_;
+    QSet<QString> deleted_;
     QString searchText_;
     QString categoryFilter_;
     QString difficultyFilter_;

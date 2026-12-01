@@ -17,7 +17,7 @@ Page {
 
         Label {
             Layout.fillWidth: true
-            text: "Speed arithmetic and interview questions for quant trading prep."
+            text: "Speed arithmetic, poker and interview questions for quant trading prep."
             color: Theme.textMuted
             font.pixelSize: 14
             wrapMode: Text.WordWrap
@@ -46,6 +46,21 @@ Page {
                        : ""
             }
             onClicked: page.open("ZetamacPage")
+        }
+
+        GameCard {
+            title: "Hold'em Lab"
+            tag: "POKER"
+            glyph: "♠"
+            tint: Theme.blue
+            subtitle: "No-limit Texas Hold'em against bots, with a coach that grades every decision. "
+                      + "Plus drills, a beginner's course and hand history."
+            stat: {
+                PokerData.revision
+                const s = PokerData.summary()
+                return s.hands > 0 ? s.hands + " hands played · " + (s.bb100 >= 0 ? "+" : "") + s.bb100.toFixed(1) + " bb/100" : ""
+            }
+            onClicked: page.open("PokerHomePage")
         }
 
         Label {

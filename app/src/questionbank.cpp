@@ -107,10 +107,13 @@ void QuestionBank::reload()
 {
     beginResetModel();
     items_.clear();
+    loadProgress();
 
     QFile bundled(kBundledPath);
     if (bundled.open(QIODevice::ReadOnly))
-        items_ += parseQuestions(bundled.readAll(), false, nullptr);
+        for (const QuestionItem& q : parseQuestions(bundled.readAll(), false, nullptr))
+            if (!deleted_.contains(q.id))
+                items_.push_back(q);
 
     QFile user(storagePath());
     if (user.open(QIODevice::ReadOnly)) {
@@ -122,7 +125,6 @@ void QuestionBank::reload()
                 items_.push_back(q);
     }
 
-    loadProgress();
     reanchorHighlights();
     visible_.clear();
     for (int i = 0; i < items_.size(); ++i)
@@ -568,16 +570,30 @@ QString QuestionBank::updateQuestion(const QString& id, const QVariantMap& field
 bool QuestionBank::removeQuestion(const QString& id)
 {
     const int i = indexOf(id);
-    if (i < 0 || !items_[i].userAdded)
+    if (i < 0)
         return false;
+    // Bundled questions can't be removed from the app itself, so remember them as deleted.
+    if (!items_[i].userAdded)
+        deleted_.insert(id);
+    const bool userAdded = items_[i].userAdded;
     items_.removeAt(i);
     records_.remove(id);
-    saveUserQuestions();
+    if (userAdded)
+        saveUserQuestions();
     saveProgress();
     rebuild();
     ++revision_;
     emit progressChanged();
     return true;
+}
+
+void QuestionBank::restoreDeleted()
+{
+    if (deleted_.isEmpty())
+        return;
+    deleted_.clear();
+    saveProgress();
+    reload();
 }
 
 QString QuestionBank::importJson(const QString& json)
@@ -799,6 +815,7 @@ QString QuestionBank::checkAnswer(const QString& id, const QString& attempt) con
 void QuestionBank::loadProgress()
 {
     records_.clear();
+    deleted_.clear();
     QFile file(dataDir() + QStringLiteral("/progress.json"));
     if (!file.open(QIODevice::ReadOnly))
         return;
@@ -812,6 +829,8 @@ void QuestionBank::loadProgress()
         return;
     }
 
+    for (const QJsonValue& v : root.value(QStringLiteral("deleted")).toArray())
+        deleted_.insert(v.toString());
     const QJsonObject questions = root.value(QStringLiteral("questions")).toObject();
     for (auto it = questions.begin(); it != questions.end(); ++it) {
         const QJsonObject o = it.value().toObject();
@@ -868,6 +887,11 @@ void QuestionBank::saveProgress() const
     }
     QJsonObject root;
     root[QStringLiteral("version")] = 2;
+    if (!deleted_.isEmpty()) {
+        QStringList ids(deleted_.begin(), deleted_.end());
+        ids.sort();
+        root[QStringLiteral("deleted")] = QJsonArray::fromStringList(ids);
+    }
     root[QStringLiteral("questions")] = questions;
 
     QSaveFile file(dataDir() + QStringLiteral("/progress.json"));
