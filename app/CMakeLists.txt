@@ -53,12 +53,16 @@ qt_add_qml_module(QuantPrep
         src/statsstore.h src/statsstore.cpp
         src/questionbank.h src/questionbank.cpp
         src/deviceinsets.h src/deviceinsets.cpp
+        src/pokerdata.h src/pokerdata.cpp
+        src/pokergame.h src/pokergame.cpp
+        src/pokerdrill.h src/pokerdrill.cpp
 )
 
 target_include_directories(QuantPrep PRIVATE src)
 target_compile_definitions(QuantPrep PRIVATE QUANTPREP_VERSION="${PROJECT_VERSION}")
 target_link_libraries(QuantPrep PRIVATE
     quantcore
+    holdem_core
     Qt6::Core
     Qt6::Gui
     Qt6::Qml

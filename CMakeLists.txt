@@ -12,6 +12,11 @@ add_subdirectory(core)
 
 if(QUANTPREP_BUILD_TESTS AND NOT ANDROID AND NOT IOS)
     enable_testing()
+endif()
+add_subdirectory(poker)
+
+if(QUANTPREP_BUILD_TESTS AND NOT ANDROID AND NOT IOS)
+    enable_testing()
     add_subdirectory(tests)
 endif()
 
