@@ -99,10 +99,16 @@ jobs:
         with:
           files: QuantPrep-*.apk
           body: |
-            Android build of QuantPrep: Zetamac arithmetic drills and a quant interview question bank.
+            QuantPrep: practice for quant trading interviews on your phone.
 
-            **Install:** download `QuantPrep-*-android-arm64.apk` on your phone, open it and allow installing from
-            this source when Android asks. Works on 64-bit ARM phones (almost all phones from the last several years).
+            **What's inside**
+            - **Zetamac Arithmetic:** the classic timed mental-maths drill, with results broken down by operation and your slowest problems.
+            - **Hold'em Lab poker:** play no-limit Texas Hold'em against bots, with a coach that grades every decision. Includes drills, a beginner's course, opening-range charts, stats and hand history.
+            - **Question Bank:** add your own interview questions, with highlighting, notes, stars and answer checking.
+
+            **Android:** download `QuantPrep-*-android-arm64.apk` on your phone, open it, and allow installing from this source when Android asks. Needs Android 9 or later on a 64-bit phone.
+
+            **iPhone / iPad:** download the `.ipa` (or the `-ios.zip`, which also has instructions) and install it with [Sideloadly](https://sideloadly.io) or AltStore using your Apple ID. Apple only runs signed apps, so it can't be opened directly. Needs iOS 16 or later. With a free Apple ID, reinstall every 7 days.
 
   # Unsigned iPhone build. Apple requires every app to be signed before it runs on a device, so the zip holds an
   # unsigned .ipa for a sideloading tool (Sideloadly, AltStore) that signs it with your own Apple ID.
